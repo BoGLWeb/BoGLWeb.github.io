@@ -17,14 +17,24 @@ var menuIdMap = {
     2: "helpMenu",
     3: "exampleMenu",
     4: "mechTransMenu",
-    5: "mechRotMenu",
-    6: "elecMenu"
+    5: "velDirMenu",
+    6: "mechRotMenu",
+    7: "leverMenu",
+    8: "elecMenu",
+    9: "hydraulicsMenu"
 }
 
 // lists the index numbers and DOM id numbers of submenu children by their parent's id number
 var submenuMap = {
     2: [new SubmenuID(3, 3)],
-    3: [new SubmenuID(1, 4), new SubmenuID(2, 5), new SubmenuID(3, 6)]
+    3: [
+        new SubmenuID(1, 4),
+        new SubmenuID(2, 5),
+        new SubmenuID(3, 6),
+        new SubmenuID(4, 7),
+        new SubmenuID(5, 8),
+        new SubmenuID(6, 9)
+    ]
 }
 
 // loads a system diagram from a string
@@ -75,17 +85,21 @@ function menuClickAction(menuTitle: Node, k: number) {
                 hasAssignedInputClick = true;
                 let input = document.getElementById("fileUpload") as HTMLInputElement;
                 input.onchange = async () => {
-                    let files = Array.from(input.files);
-                    if (files[0].text) {
-                        let text = await files[0].text();
-                        loadSystemDiagram(text);
+                    if (!input.files || input.files.length === 0) return;
+                    const file = input.files[0];
+                    if (file.text) {
+                        let text = await file.text();
+                        await loadSystemDiagram(text);
                     } else {
                         const reader = new FileReader();
-                        reader.onload = event => {
-                            loadSystemDiagram(event.target.result as string);
+                        reader.onload = async event => {
+                            await loadSystemDiagram(event.target.result as string);
                         };
-                        reader.readAsText(files[0]);
+                        reader.readAsText(file);
                     }
+                    // Reset file input so re-opening the same file triggers onchange cleanly
+                    input.value = "";
+                    window.filePath = null;
                 }
             }
 
@@ -129,7 +143,7 @@ function clickSubmenus(menuId: number) {
     const cond = document.getElementById(menuIdMap[menuId])?.parentElement?.parentElement;
 
     if (cond) {
-        for (let submenu of submenuMap[menuId] as SubmenuID[]) {
+        for (let submenu of (submenuMap[menuId] ?? []) as SubmenuID[]) {
             let submenuEl = document.getElementById(menuIdMap[menuId]).parentElement.children[submenu.index];
             (submenuEl as HTMLElement).click();
             clickSubmenus(submenu.id);
@@ -137,7 +151,7 @@ function clickSubmenus(menuId: number) {
     } else if (submenuMap.hasOwnProperty(menuId)) {
         setTimeout(() => clickSubmenus(menuId), 20);
     }
-    if (menuId == 6) {
+    if (menuId == 9) {
         menuClickingDone = true;
     }
 }
@@ -298,11 +312,21 @@ async function loadPage() {
         resizer.addEventListener('mousedown', mouseDownHandler);
     });
 
-    // download all example .bogl files to allow them to be cached for use in PWA mode
-    let examples = ["basic-two-mass-system", "basic-two-mass-system1", "basic-two-mass-system2", "masses_on_a_spring", "moving_masses", "spring_&_damper", "rack_pinion", "motor-gear-pair", "lrc_circuit"];
+    // download all example .bogl files from local static assets to cache for PWA mode
+    let examples = [
+        "basic-two-mass-system", "basic-two-mass-system1", "basic-two-mass-system2",
+        "masses_on_a_spring", "moving_masses", "spring_&_damper",
+        "se_opposing_force_mass", "sf_opposing_velocity_spring", "gravity_upward_mass_se",
+        "moving_masses_opposing", "quarter_car_opposing_road", "half_car_opposing_road",
+        "rack_pinion", "motor-gear-pair",
+        "lever_seesaw_opposite_arms", "lever_numeric_advantage", "lever_three_arms_inertia",
+        "lrc_circuit",
+        "hyd_pump_relief_motor", "hyd_pipe_tank_system", "hyd_piston_cylinder_mass",
+        "hyd_motor_pos_disp_pump", "hyd_jack_lift"
+    ];
 
     for (let i in examples) {
-        fetch("https://boglweb.github.io/rules-and-examples/examples/" + examples[i] + ".bogl");
+        fetch("examples/" + examples[i] + ".bogl");
     }
 
     // add mouseenter event to all checkboxes that focuses the checkbox before clicking on it, fixes a bug

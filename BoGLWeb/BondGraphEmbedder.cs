@@ -121,13 +121,15 @@ namespace BoGLWeb {
         public static LayoutOrientation ResolveOrientation(IEnumerable<SystemDiagram.Element>? elements) {
             if (elements == null || !elements.Any()) return LayoutOrientation.Horizontal;
 
-            // Check domain: if any element is electrical (types 19 to 26, or name contains "System_E_")
-            bool isElectrical = elements.Any(e => {
+            // Check domain: if any element is electrical (types 19 to 26, "System_E_") or hydraulic (types 30 to 41, "System_H_")
+            bool isHybridCircuit = elements.Any(e => {
                 int t = e.getType();
-                return (t >= 19 && t <= 26) || (!string.IsNullOrEmpty(e.getName()) && e.getName().StartsWith("System_E_"));
+                string n = e.getName() ?? "";
+                return (t >= 19 && t <= 26) || (t >= 30 && t <= 41)
+                    || n.StartsWith("System_E_") || n.StartsWith("System_H_");
             });
 
-            if (isElectrical) {
+            if (isHybridCircuit) {
                 return LayoutOrientation.ElectricalHybrid;
             }
 
@@ -164,13 +166,15 @@ namespace BoGLWeb {
             var elementList = elements.ToList();
             var groundElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 3 || t == 24 || (!string.IsNullOrEmpty(e.getName()) && e.getName().Contains("Ground"));
+                string n = e.getName() ?? "";
+                return t == 3 || t == 24 || t == 37 || n.Contains("Ground") || n.Contains("Reservoir");
             }).ToList();
 
             var sourceElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 4 || t == 6 || t == 10 || t == 11 || t == 25 || t == 26 ||
-                       (!string.IsNullOrEmpty(e.getName()) && (e.getName().Contains("Force") || e.getName().Contains("Input")));
+                string n = e.getName() ?? "";
+                return t is 4 or 6 or 10 or 11 or 25 or 26 or 30 or 34 or 35 or 38 or 39 ||
+                       n.Contains("Force") || n.Contains("Input") || n.Contains("Pump") || n.Contains("Pressure_Source") || n.Contains("Flow_Source");
             }).ToList();
 
             if (groundElements.Count > 0 && sourceElements.Count > 0) {
@@ -206,13 +210,15 @@ namespace BoGLWeb {
             var elementList = elements.ToList();
             var groundElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 3 || t == 24 || (!string.IsNullOrEmpty(e.getName()) && e.getName().Contains("Ground"));
+                string n = e.getName() ?? "";
+                return t == 3 || t == 24 || t == 37 || n.Contains("Ground") || n.Contains("Reservoir");
             }).ToList();
 
             var sourceElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 4 || t == 6 || t == 10 || t == 11 || t == 25 || t == 26 ||
-                       (!string.IsNullOrEmpty(e.getName()) && (e.getName().Contains("Force") || e.getName().Contains("Input") || e.getName().Contains("Velocity")));
+                string n = e.getName() ?? "";
+                return t is 4 or 6 or 10 or 11 or 25 or 26 or 30 or 34 or 35 or 38 or 39 ||
+                       n.Contains("Force") || n.Contains("Input") || n.Contains("Velocity") || n.Contains("Pump") || n.Contains("Pressure_Source") || n.Contains("Flow_Source");
             }).ToList();
 
             if (groundElements.Count > 0 && sourceElements.Count > 0) {

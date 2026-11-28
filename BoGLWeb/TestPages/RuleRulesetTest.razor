@@ -1,4 +1,5 @@
-﻿@page "/rulerulesettest"
+@page "/rulerulesettest"
+@inject HttpClient Http
 
 <h3>RuleRulesetTest</h3>
 
@@ -18,28 +19,13 @@
     private readonly List<Pair> numRules = new List<Pair>();
 
     protected override async Task OnInitializedAsync() {
-        ruleNames.Add("BondGraphRuleset"); //58
-        ruleNames.Add("SimplificationRuleset"); //28
-        ruleNames.Add("DirRuleset"); //5
-        ruleNames.Add("newDirectionRuleSet_2"); //17
-        ruleNames.Add("DirRuleset3"); //4
-        ruleNames.Add("Simplification2"); //32
-        ruleNames.Add("NewCausalityMethodRuleset"); //6
-        ruleNames.Add("NewCausalityMethodRuleset_2"); //4
-        ruleNames.Add("NewCausalityMethodRuleset_3"); //2
-        ruleNames.Add("INVDMarkerRules"); //6
-        ruleNames.Add("INVDMarkerRules_2"); //0?
-        ruleNames.Add("CalibrationNewRuleset"); //12
-        ruleNames.Add("CalibrationNewRuleset_2"); //0?
-        ruleNames.Add("RFlagCleanRuleset"); //1
-        ruleNames.Add("ICFixTotalRuleset"); //12
-        ruleNames.Add("TransformerFlipRuleset"); //1
-        ruleNames.Add("TransformerFlipRuleset2"); //1
-        ruleNames.Add("Clean23Ruleset"); //4
-        ruleNames.Add("BeforeBG-VerifyDirRuleSet"); //8
+        ruleNames.AddRange(RuleSetMap.NewRuleNames);
+        RuleSetMap ruleSetMap = RuleSetMap.getInstance();
+        ruleSetMap.SetHttpClient(Http);
+        await ruleSetMap.PrefetchRuleSetsAsync(ruleNames);
 
         foreach(string str in ruleNames){
-            await RuleSetMap.getInstance().loadRuleSet(str);
+            await ruleSetMap.loadRuleSet(str);
             Pair p = new Pair();
             p.name = str;
             p.count = 0;

@@ -315,8 +315,49 @@ namespace BoGLWeb {
                 }
             }
 
+            /// <summary>Constructs an exact integer rational constant.</summary>
             public static SymbolicRational FromInt(long v) =>
                 v == 0 ? Zero : new SymbolicRational(SymbolicPoly.FromInt(v), SymbolicPoly.One, true);
+
+            /// <summary>Constructs an exact integer fraction <paramref name="num"/>/<paramref name="den"/>.</summary>
+            public static SymbolicRational FromFraction(long num, long den) =>
+                new(SymbolicPoly.FromInt(num), SymbolicPoly.FromInt(den), false);
+
+            /// <summary>Parses a numeric integer or rational string (e.g. "2" or "1/2") for numeric lever arms.</summary>
+            public static bool TryParseConstant(string? text, out SymbolicRational result) {
+                result = Zero;
+                if (string.IsNullOrWhiteSpace(text)) {
+                    return false;
+                }
+                string s = text.Trim();
+                int slash = s.IndexOf('/');
+                if (slash > 0 && slash < s.Length - 1) {
+                    if (long.TryParse(s[..slash], out long p) && long.TryParse(s[(slash + 1)..], out long q) && q != 0) {
+                        result = FromFraction(p, q);
+                        return true;
+                    }
+                    return false;
+                }
+                if (long.TryParse(s, out long iv)) {
+                    result = FromInt(iv);
+                    return true;
+                }
+                if (decimal.TryParse(s, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture, out decimal dec)) {
+                    int scale = 0;
+                    decimal scaled = dec;
+                    while (scaled != decimal.Truncate(scaled) && scale < 6) {
+                        scaled *= 10m;
+                        scale++;
+                    }
+                    long num = (long)decimal.Truncate(scaled);
+                    long den = 1;
+                    for (int i = 0; i < scale; i++) den *= 10;
+                    result = FromFraction(num, den);
+                    return true;
+                }
+                return false;
+            }
 
             public static SymbolicRational FromVar(string name) =>
                 new(SymbolicPoly.FromVar(name), SymbolicPoly.One, true);

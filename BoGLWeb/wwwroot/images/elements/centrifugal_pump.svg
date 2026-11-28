@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Centrifugal Pump (GY: shaft speed -> pressure rise) -->
+  <!-- Volute casing + tangential top-right discharge outlet -->
+  <path d="M 102 36 L 178 36 L 178 68 L 146 68 A 56 56 0 1 1 102 36 Z" fill="#ffffff" stroke="#000000" stroke-width="7" stroke-linejoin="round"/>
+  <!-- Impeller hub + 4 curved vanes -->
+  <circle cx="96" cy="106" r="14" fill="#000000"/>
+  <path d="M 96 92 Q 78 72, 62 76" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 110 106 Q 130 88, 126 72" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 96 120 Q 114 140, 130 136" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>
+  <path d="M 82 106 Q 62 124, 66 140" fill="none" stroke="#000000" stroke-width="6" stroke-linecap="round"/>
+  <!-- Suction intake stem bottom/left -->
+  <line x1="18" y1="106" x2="40" y2="106" stroke="#000000" stroke-width="8" stroke-linecap="round"/>
+</svg>

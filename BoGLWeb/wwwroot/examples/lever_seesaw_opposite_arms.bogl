@@ -1,0 +1,41 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MR_Lever
+	x 240
+	y 140
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 150
+	y 270
+	modifiers {
+	}
+}
+{
+	name System_MT_Force_Input
+	x 330
+	y 270
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 1
+	element2 0
+	leverArm -d1
+	leverOffset -56
+}
+{
+	element1 2
+	element2 0
+	leverArm d2
+	leverOffset 56
+}

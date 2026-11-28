@@ -1,4 +1,4 @@
-﻿import { BGBondSelection, GraphElementSelection, SVGSelection } from "../../type_libraries/d3-selection";
+import { BGBondSelection, GraphElementSelection, SVGSelection } from "../../type_libraries/d3-selection";
 import { GraphBond } from "../bonds/GraphBond";
 import { GraphElement } from "../elements/GraphElement";
 import { DragEvent, ZoomEvent } from "../../type_libraries/d3";
@@ -65,7 +65,17 @@ export class BaseGraphDisplay {
     dragStartY: number;
     dragXOffset: number = 0;
     dragYOffset: number = 0;
+    dragRawDx: number = 0;
+    dragRawDy: number = 0;
+    dragInitialPositions: Map<number, [number, number]> = new Map();
     startedSelectionDrag: boolean = false;
+
+    // optional canvas grid & snap settings
+    static snapToGrid: boolean = false;
+    static readonly GRID_SIZE: number = 24;
+    gridRect: SVGSelection = null;
+    gridPattern: SVGSelection = null;
+    gridPatternId: string;
 
     constructor(svg: SVGSelection, baseGraph: BaseGraph) {
         this.elements = baseGraph.nodes || [];
@@ -75,6 +85,26 @@ export class BaseGraphDisplay {
         svg.selectAll('*').remove();
 
         this.svg = svg;
+        this.gridPatternId = "canvasGrid_" + Math.random().toString(36).slice(2, 9);
+        let defs = svg.append("defs");
+        this.gridPattern = defs.append("pattern")
+            .attr("id", this.gridPatternId)
+            .attr("width", BaseGraphDisplay.GRID_SIZE)
+            .attr("height", BaseGraphDisplay.GRID_SIZE)
+            .attr("patternUnits", "userSpaceOnUse");
+        this.gridPattern.append("path")
+            .attr("d", `M ${BaseGraphDisplay.GRID_SIZE} 0 L 0 0 0 ${BaseGraphDisplay.GRID_SIZE}`)
+            .attr("fill", "none")
+            .attr("stroke", "#d8e2ec")
+            .attr("stroke-width", "1");
+        this.gridRect = svg.append("rect")
+            .attr("class", "canvasGridBg")
+            .attr("width", "100%")
+            .attr("height", "100%")
+            .attr("fill", `url(#${this.gridPatternId})`)
+            .style("pointer-events", "none")
+            .style("display", BaseGraphDisplay.snapToGrid ? null : "none");
+
         this.svgG = svg.append("g");
         let svgG = this.svgG;
 
@@ -359,6 +389,13 @@ export class BaseGraphDisplay {
         return coords;
     }
 
+    // computes endpoints [x1, y1, x2, y2] for a bond; subclasses may override for multi-port elements
+    getBondEndpoints(d: GraphBond): [number, number, number, number] {
+        let sourceEnd = this.getEdgePosition(d.source, d.target);
+        let targetEnd = this.getEdgePosition(d.target, d.source);
+        return [d.source.x + sourceEnd[0], d.source.y + sourceEnd[1], d.target.x + targetEnd[0], d.target.y + targetEnd[1]];
+    }
+
     // draws a graph bond on the SVG
     drawPath(d: GraphBond) {
         if (this.startedSelectionDrag && this instanceof SystemDiagramDisplay) {
@@ -367,9 +404,8 @@ export class BaseGraphDisplay {
             return "M" + d.source.x + "," + d.source.y + "L" + d.target.x + "," + d.target.y;
         } else {
             // draws a bond to the edge of each element
-            let sourceEnd = this.getEdgePosition(d.source, d.target);
-            let targetEnd = this.getEdgePosition(d.target, d.source);
-            return "M" + (d.source.x + sourceEnd[0]) + "," + (d.source.y + sourceEnd[1]) + "L" + (d.target.x + targetEnd[0]) + "," + (d.target.y + targetEnd[1]);
+            let [x1, y1, x2, y2] = this.getBondEndpoints(d);
+            return "M" + x1 + "," + y1 + "L" + x2 + "," + y2;
         }
     }
 
@@ -386,6 +422,23 @@ export class BaseGraphDisplay {
             });
     }
 
+    // snaps a coordinate value to GRID_SIZE when snapToGrid is enabled
+    snapValue(v: number): number {
+        return BaseGraphDisplay.snapToGrid
+            ? Math.round(v / BaseGraphDisplay.GRID_SIZE) * BaseGraphDisplay.GRID_SIZE
+            : v;
+    }
+
+    // updates optional canvas grid visibility and pan/zoom alignment
+    updateGridTransform() {
+        if (this.gridRect) {
+            this.gridRect.style("display", BaseGraphDisplay.snapToGrid ? null : "none");
+        }
+        if (this.gridPattern) {
+            this.gridPattern.attr("patternTransform", "translate(" + this.svgX + ", " + this.svgY + ") scale(" + this.prevScale + ")");
+        }
+    }
+
     // changes the scale with x and y offsets to center the graph on a given point while zooming
     changeScale(x: number, y: number, scale: number) {
         this.svgX = x;
@@ -396,6 +449,7 @@ export class BaseGraphDisplay {
         }
         this.prevScale = scale;
         this.svgG.attr("transform", "translate(" + x + ", " + y + ") scale(" + scale + ")");
+        this.updateGridTransform();
         this.svg.call(this.dragSvg().scaleExtent([0.25, 1.75]).scale(scale).translate([x, y])).on("dblclick.zoom", null);
         DotNet.invokeMethodAsync("BoGLWeb", "SetScale", scale);
     }
@@ -550,15 +604,36 @@ export class BaseGraphDisplay {
                 DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelection", parseInt(window.tabNum), ...this.listToIDObjects([el]), ...this.listToIDObjects(selection));
             }
 
+            if (!this.startedSelectionDrag) {
+                this.dragRawDx = 0;
+                this.dragRawDy = 0;
+                this.dragInitialPositions.clear();
+                for (const sEl of this.selectedElements) {
+                    this.dragInitialPositions.set(sEl.id, [sEl.x, sEl.y]);
+                }
+            }
             this.startedSelectionDrag = true;
 
             let dx = (<DragEvent>d3.event).dx;
             let dy = (<DragEvent>d3.event).dy;
-            this.dragXOffset += dx;
-            this.dragYOffset += dy;
-            for (const el of this.selectedElements) {
-                el.x += dx;
-                el.y += dy;
+            this.dragRawDx += dx;
+            this.dragRawDy += dy;
+
+            let appliedDx = dx;
+            let appliedDy = dy;
+            if (BaseGraphDisplay.snapToGrid && this.dragInitialPositions.has(el.id)) {
+                let orig = this.dragInitialPositions.get(el.id);
+                let targetX = this.snapValue(orig[0] + this.dragRawDx);
+                let targetY = this.snapValue(orig[1] + this.dragRawDy);
+                appliedDx = targetX - el.x;
+                appliedDy = targetY - el.y;
+            }
+
+            this.dragXOffset += appliedDx;
+            this.dragYOffset += appliedDy;
+            for (const sEl of this.selectedElements) {
+                sEl.x += appliedDx;
+                sEl.y += appliedDy;
             }
 
             // just update element selection positions without editing anything else since dragmove gets called so much
@@ -569,6 +644,9 @@ export class BaseGraphDisplay {
                 DotNet.invokeMethodAsync("BoGLWeb", "URMoveSelection", parseInt(window.tabNum), this.selectedElements.map(e => e.id), this.dragXOffset, this.dragYOffset);
                 this.dragXOffset = 0;
                 this.dragYOffset = 0;
+                this.dragRawDx = 0;
+                this.dragRawDy = 0;
+                this.dragInitialPositions.clear();
                 this.startedSelectionDrag = false;
                 this.updateGraph();
                 this.updateMenus();
