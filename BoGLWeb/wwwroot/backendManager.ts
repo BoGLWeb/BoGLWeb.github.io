@@ -253,8 +253,29 @@ export namespace backendManager {
             let elements = Array.from(this.centerElements(JSON.parse(bg.elements), true).values()) as BondGraphElement[];
 
             // makes BondGraphDisplay
-            let bonds = JSON.parse(bg.bonds).map(b => {
-                return new BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, !b.hasDirection && id != 0, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
+            const rawBonds = JSON.parse(bg.bonds) as any[];
+            // On Simplified BG (id == 1), prefer directed ("dir") bond entries when paired with an undirected ("none") duplicate
+            const directedPairs = new Set<string>();
+            if (id === 1) {
+                for (const b of rawBonds) {
+                    if (b.hasDirection) {
+                        const lo = Math.min(b.sourceID, b.targetID);
+                        const hi = Math.max(b.sourceID, b.targetID);
+                        directedPairs.add(`${lo}:${hi}`);
+                    }
+                }
+            }
+            const filteredRawBonds = (id === 1)
+                ? rawBonds.filter(b => {
+                    if (b.hasDirection) return true;
+                    const lo = Math.min(b.sourceID, b.targetID);
+                    const hi = Math.max(b.sourceID, b.targetID);
+                    return !directedPairs.has(`${lo}:${hi}`);
+                })
+                : rawBonds;
+            let bonds = filteredRawBonds.map(b => {
+                const showDir = (id === 1) ? Boolean(b.hasDirection) : (id === 2);
+                return new BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, showDir, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
             }) as BondGraphBond[];
             let bondGraph = new BondGraphDisplay(id, svg, new BondGraph(elements, bonds));
 
@@ -459,8 +480,9 @@ export namespace backendManager {
             `);
             svg.selectAll(".link")
                 .style("fill", "none")
-                .style("stroke", "black")
+                .style("stroke", this.getTabNum() === 1 ? "#333333" : "#000000")
                 .style("stroke-width", "4px");
+            svg.style("font-family", "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif");
             svg.selectAll(".outline")
                 .style("fill", "#ffffff")
                 .style("fill-opacity", "1")
@@ -476,22 +498,27 @@ export namespace backendManager {
             svg.selectAll(".leverArmPillZero")
                 .style("fill", "#e2e8f0")
                 .style("stroke", "#475569");
-            // Style velocity arrows only (preserve inline SVG icon text like P(t)/Q(t) and lever pill badges)
+            // Style velocity arrows to match live main.css rendering
             svg.selectAll(".velocityArrow")
-                .attr("style", "fill: black; font-size: 30px; font-family: Symbola !important; fill-opacity: 1;")
-                .attr("dy", "0.25em");
-            svg.selectAll(".velocity_5_edge")
-                .attr("dx", "0em")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_4_edge")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_6_edge, .velocity_7_edge, .velocity_6_element, .velocity_5_element")
-                .attr("dx", "-0.75em")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_7_element, .velocity_8_element, .velocity_1_edge, .velocity_8_edge")
-                .attr("dx", "-0.75em");
-            svg.selectAll(".velocity_1_element")
-                .attr("dx", "-0.25em");
+                .attr("style", "fill: black; font-size: 25px; font-family: Symbola !important; fill-opacity: 1;");
+            svg.selectAll(".topVelocity")
+                .style("dominant-baseline", "middle")
+                .style("text-anchor", "start");
+            svg.selectAll(".rightVelocity")
+                .style("alignment-baseline", "central")
+                .style("text-anchor", "start");
+            svg.selectAll(".bottomVelocity")
+                .style("dominant-baseline", "central")
+                .style("text-anchor", "end");
+            svg.selectAll(".leftVelocity")
+                .style("dominant-baseline", "middle")
+                .style("text-anchor", "end");
+            svg.selectAll(".rightVelocityMath")
+                .style("alignment-baseline", "mathematical")
+                .style("text-anchor", "start");
+            svg.selectAll(".bottomVelocityMath")
+                .style("dominant-baseline", "mathematical")
+                .style("text-anchor", "end");
             svg.selectAll(".dragline, .canvasGridBg")
                 .style("display", "none");
             svg.style("background-color", "white");
@@ -663,6 +690,7 @@ export namespace backendManager {
             }
 
             window.filePath = null;
+            this.clearBondGraphs();
 
             window.systemDiagram = new SystemDiagramDisplay(window.systemDiagramSVG, new SystemDiagram([], []));
 
@@ -1097,11 +1125,37 @@ export namespace backendManager {
             this.getSystemDiagramDisplay().deleteSelection(needsConfirmation);
         }
 
-        // selects all elements/edges in the canvas and deletes them without confirmation
+        // returns true if the system diagram has elements/bonds or any bond graph has been generated
+        public hasExistingWork(): boolean {
+            const hasElements = (window.systemDiagram?.elements?.length ?? 0) > 0;
+            const hasBonds = (window.systemDiagram?.bonds?.length ?? 0) > 0;
+            const hasBondGraphs =
+                (window.unsimpBG?.elements?.length ?? 0) > 0 ||
+                (window.simpBG?.elements?.length ?? 0) > 0 ||
+                (window.causalBG?.elements?.length ?? 0) > 0;
+            return hasElements || hasBonds || hasBondGraphs;
+        }
+
+        // clears all generated bond graph SVG contents and references
+        public clearBondGraphs() {
+            window.unsimpBGSVG?.selectAll("*").remove();
+            window.simpBGSVG?.selectAll("*").remove();
+            window.causalBGSVG?.selectAll("*").remove();
+            window.unsimpBG = null;
+            window.simpBG = null;
+            window.causalBG = null;
+            window.tabNum = "1";
+        }
+
+        // selects all elements/edges in the canvas and deletes them without confirmation, and clears all bond graphs
         public clear() {
             window.filePath = null;
-            this.getSystemDiagramDisplay().selectAll();
-            this.getSystemDiagramDisplay().deleteSelection(false);
+            const sysDiag = this.getSystemDiagramDisplay();
+            if (sysDiag && (sysDiag.elements.length > 0 || sysDiag.bonds.length > 0)) {
+                sysDiag.selectAll();
+                sysDiag.deleteSelection(false);
+            }
+            this.clearBondGraphs();
         }
 
         // set a modifier to a value for a given element without doing any undo/redo
@@ -1133,17 +1187,21 @@ export namespace backendManager {
             window.systemDiagram.updateModifierMenu();
         }
 
-        // set the velocity of all edges/elements to a given velocity ID
-        public setVelocity(velocity: number) {
-            let prevVelVals = window.systemDiagram.getSelection().map(e => e.velocity);
-            for (const e of window.systemDiagram.getSelection()) {
-                // set the velocity if the object is an edge or it is an element that is allowed to have velocity
-                if (e instanceof GraphBond || ElementNamespace.elementTypes[e.type].velocityAllowed) {
-                    e.velocity = velocity;
-                }
+        // set the velocity of all changeable elements in selection to a given velocity ID
+        public async setVelocity(velocity: number) {
+            const changeable = window.systemDiagram.selectedElements.filter(e =>
+                ElementNamespace.elementTypes[e.type]?.velocityAllowed);
+            if (changeable.length === 0) {
+                window.systemDiagram.updateVelocityMenu();
+                return;
+            }
+            const prevVelVals = changeable.map(e => e.velocity);
+            for (const e of changeable) {
+                e.velocity = velocity;
             }
             window.systemDiagram.updateGraph();
-            DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(window.systemDiagram.getSelection()), velocity, prevVelVals);
+            window.systemDiagram.updateVelocityMenu();
+            await DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(changeable), velocity, prevVelVals);
         }
 
         // set the zoom of the graph to i (0 to 100), used by the zoom slider

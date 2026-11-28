@@ -207,14 +207,6 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         leverG.append("polygon")
             .attr("points", "0,2 -8,15 8,15")
             .attr("fill", "#0f172a");
-        leverG.append("text")
-            .text("Lever (0)")
-            .attr("x", 0)
-            .attr("y", -12)
-            .attr("text-anchor", "middle")
-            .style("font-size", "10px")
-            .style("fill", "#475569")
-            .style("pointer-events", "none");
         let leverHit = leverG.append("rect")
             .attr("x", "-74px")
             .attr("y", "-17px")
@@ -255,14 +247,6 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             .attr("cy", 0)
             .attr("r", 2.5)
             .attr("fill", "#0f172a");
-        pulleyG.append("text")
-            .text("Pulley (0)")
-            .attr("x", 0)
-            .attr("y", -25)
-            .attr("text-anchor", "middle")
-            .style("font-size", "9.5px")
-            .style("fill", "#475569")
-            .style("pointer-events", "none");
         let pulleyHit = pulleyG.append("rect")
             .attr("x", "-48px")
             .attr("y", "-25px")
@@ -281,12 +265,10 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
                 return (e as SystemDiagramElement).modifiers.length > 0 ? "block" : "none";
             });
 
-        group.selectAll("text").html(null);
-
-        // adds velocity markers to elements
+        // adds velocity markers to elements (on this element's own <g>, never across all elements in group)
         group.each(function (d: SystemDiagramElement) {
             if (d.velocity != 0) {
-                let text = group.append("text");
+                let text = d3.select(this).append("text");
                 text.text((d: SystemDiagramElement) => graph.velocityMap[d.velocity])
                     .each(function (d: SystemDiagramElement) {
                         if (d.velocity != 0) {
@@ -422,42 +404,6 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             let mx = (x1 + x2) / 2;
             let my = (y1 + y2) / 2;
             let parentG = d3.select(paths[0][i].parentNode);
-
-            if (e.velocity != 0) {
-                let velocityClass = "";
-                let xOffset = 0;
-                let yOffset = 0;
-                let mult = Math.abs(Math.cos((Math.atan2(y1 - y2, x2 - x1) + Math.PI) % (2 * Math.PI)));
-                let v = e.velocity;
-                if (v == 2 || v == 3) {
-                    velocityClass = "topVelocity";
-                    yOffset = -7 * mult;
-                    xOffset = -3;
-                } else if (v == 4) {
-                    velocityClass = "rightVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = 0;
-                } else if (v == 5) {
-                    velocityClass = "rightVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = -3;
-                } else if (v == 6) {
-                    velocityClass = "bottomVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = 3;
-                } else if (v == 7) {
-                    velocityClass = "bottomVelocity";
-                    yOffset = 7 * mult;
-                    xOffset = 0;
-                } else if (v == 1 || v == 8) {
-                    velocityClass = "leftVelocity";
-                    yOffset = -7 * mult;
-                    xOffset = 0;
-                }
-
-                parentG.append("text").classed("velocityArrow " + velocityClass + " velocity_" + v + "_edge", true)
-                    .text(graph.velocityMap[e.velocity]).attr("x", mx + xOffset).attr("y", my + yOffset);
-            }
 
             if (graph.isLever(e.source) || graph.isLever(e.target)) {
                 let leverEl = graph.isLever(e.source) ? e.source : e.target;
@@ -616,20 +562,21 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         }
     }
 
-    // updates the velocity menu
+    // updates the velocity menu (elements only; connections do not carry velocities)
     updateVelocityMenu() {
-        // if nothing is selected, disable the velocity menu, otherwise enable it
-        DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", this.selectedElements.length == 0 && this.selectedBonds.length == 0);
+        const hasVelocityTarget = this.selectedElements.some(el => ElementNamespace.elementTypes[el.type]?.velocityAllowed);
+        DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", !hasVelocityTarget);
         let velocities = [];
-        for (const el of this.getSelection()) {
+        for (const el of this.selectedElements) {
+            if (!ElementNamespace.elementTypes[el.type]?.velocityAllowed) {
+                continue;
+            }
             if (velocities.find(e => e == el.velocity) == null) {
                 velocities.push(el.velocity);
             }
         }
         let kind = "mixed";
-        if (this.selectedBonds.length > 0 && this.selectedElements.length === 0) {
-            kind = "bond";
-        } else if (this.selectedElements.length > 0 && this.selectedBonds.length === 0) {
+        if (this.selectedElements.length > 0) {
             let allRot = this.selectedElements.every(el => SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
             let noneRot = this.selectedElements.every(el => !SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
             if (allRot) kind = "rotary";

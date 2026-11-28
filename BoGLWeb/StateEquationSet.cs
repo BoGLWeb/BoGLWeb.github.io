@@ -285,7 +285,7 @@ namespace BoGLWeb {
                             flowLatex = FormatSubscript(flwPre, twoPort.GetID().ToString());
                         } else {
                             string flwPre = BondGraph.BondGraphWrapper.GetFlowPrefix(wrapper.GetElementDomain(src));
-                            flowLatex = FormatSubscript(flwPre, $"{src.GetID()},{dst.GetID()}");
+                            flowLatex = FormatSubscript(flwPre, BondGraph.BondGraphWrapper.GetInterJunctionSubscript(bond, src, dst, forEffort: false));
                         }
 
                         // Effort label matching BondGraph.AssignBondLabels
@@ -320,7 +320,7 @@ namespace BoGLWeb {
                             effLatex = FormatSubscript(effPre, sub);
                         } else {
                             string effPre = BondGraph.BondGraphWrapper.GetEffortPrefix(wrapper.GetElementDomain(src));
-                            effLatex = FormatSubscript(effPre, $"{src.GetID()},{dst.GetID()}");
+                            effLatex = FormatSubscript(effPre, BondGraph.BondGraphWrapper.GetInterJunctionSubscript(bond, src, dst, forEffort: true));
                         }
 
                         bondLabels[bond] = new(effLatex, flowLatex);

@@ -274,17 +274,16 @@ namespace BoGLWeb {
             //Find all ids which need to be squished
             Console.WriteLine(systemDiagram.getElements());
             for (int i = 0; i < elementIds.Count; i++) {
+                Element oldElement = systemDiagram.getElementById(elementIds[i])
+                    ?? throw new ArgumentException($"Element id {elementIds[i]} missing during ID normalization.");
+                squishMap[elementIds[i]] = i;
                 Element newElement;
                 if (elementIds[i] != i) {
-                    //We found id which needs to be squished
-                    squishMap.Add(elementIds[i], i);
-                    Element oldElement = systemDiagram.getElement(i);
                     newElement = new Element(oldElement.getType(), oldElement.getName(), oldElement.getX(), oldElement.getY(), i);
                     newElement.modifiers = oldElement.getModifiers();
                     newElement.setVelocity(oldElement.getVelocity());
                 } else {
-                    squishMap.Add(i, i);
-                    newElement = systemDiagram.getElement(i);
+                    newElement = oldElement;
                 }
                 updatedElements.Add(i, newElement);
             }
@@ -781,7 +780,9 @@ namespace BoGLWeb {
                 }
 
                 builder.AppendLine("</localLabels>");
-                builder.AppendLine("<localVariables />");
+                builder.AppendLine("<localVariables>");
+                builder.AppendLine($"<string>vf_xy:{element.getX().ToString(CultureInfo.InvariantCulture)},{element.getY().ToString(CultureInfo.InvariantCulture)}</string>");
+                builder.AppendLine("</localVariables>");
 
                 builder.AppendLine("<X>0</X>");
                 builder.AppendLine("<Y>0</Y>");

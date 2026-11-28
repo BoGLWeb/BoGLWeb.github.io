@@ -24,6 +24,7 @@
     </li>
     <SubMenu title="File" Class="topMenu" Key="File">
         <span id="fileMenu"></span>
+        <MenuItem Key="setting:0" OnClick="NewSystem">New</MenuItem>
         <MenuItem Key="setting:1" OnClick="openBoGLFile">
             <label for="fileUpload" class="customFileUpload">
                 Open
@@ -230,7 +231,7 @@
             </Collapse>
         </div>
         <span class="@(tabsDisabled ? "tabsDisabled" : "tabsEnabled")">
-            <Tabs Type="@TabType.Card" OnTabClick="e => { TabChange(e); }">
+            <Tabs Type="@TabType.Card" @bind-ActiveKey="@currTab" OnTabClick="e => { TabChange(e); }">
                 <TabPane Key="1" Tab="System" Style="position: relative" ForceRender=true>
                     <div id="modifierMenu">
                         <Collapse Bordered="false" ExpandIconPosition="right" DefaultActiveKey="@(new[] { "1" })">
@@ -262,9 +263,9 @@
                                             <div style="display: flex; align-items: center;">@("Tooth Wear")</div>
                                         </Checkbox>
                                     </div>
-                                    <hr/>
+                                    <hr id="velocitySectionTopHr"/>
                                     <div>
-                                        <div style="font-size: 12px">Velocity Direction</div>
+                                        <div id="velocityDirectionLabel" style="font-size: 12px; margin-bottom: 2px;">Velocity Direction</div>
                                         <div id="velocities">
                                             <div id="clearVelocityWrapper">
                                                 <Button Disabled="@velocityDisabled" Class="bogl_button" OnClick="b => { ChangeVelocity(0); }">
@@ -272,34 +273,34 @@
                                                     <br/>Velocity
                                                 </Button>
                                             </div>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(1) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(1); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -30px; left: 17px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(1) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(1); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 0px; left: 17px">
                                                 <div class="arrowButton topArrow" title="@GetVelocityTooltip(1)">⮢</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(2) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(2); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -30px; right: 17px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(2) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(2); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 0px; right: 17px">
                                                 <div class="arrowButton topArrow" title="@GetVelocityTooltip(2)">⮣</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(3) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(3); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -4px; right: -8px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(3) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(3); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 24px; right: -8px">
                                                 <div class="arrowButton sideTopArrow" title="@GetVelocityTooltip(3)">⮥</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(4) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(4); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 34px; right: -8px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(4) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(4); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; right: -8px">
                                                 <div class="arrowButton" title="@GetVelocityTooltip(4)">⮧</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(5) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(5); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; right: 12px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(5) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(5); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 90px; right: 12px">
                                                 <div class="arrowButton bottomArrow" title="@GetVelocityTooltip(5)">⮡</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(6) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(6); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; left: 22px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(6) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(6); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 90px; left: 22px">
                                                 <div class="arrowButton bottomArrow" title="@GetVelocityTooltip(6)">⮠</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(7) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(7); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 34px; left: -8px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(7) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(7); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; left: -8px">
                                                 <div class="arrowButton" title="@GetVelocityTooltip(7)">⮦</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(8) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(8); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -4px; left: -8px">
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(8) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(8); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 24px; left: -8px">
                                                 <div class="arrowButton sideTopArrow" title="@GetVelocityTooltip(8)">⮤</div>
                                             </Button>
                                         </div>
                                         <div id="velocitySignHint">@GetActiveVelocityReadout()</div>
                                     </div>
-                                    <hr/>
+                                    <hr id="velocitySectionBottomHr"/>
                                     <div id="referenceFrameSection" title="Global coordinate frame (+x, +y, +theta) and optional 24px grid snap">
                                         <div style="font-size: 12px; margin-bottom: 3px;">Positive Axes</div>
                                         <div id="axisButtonsRow">
@@ -425,6 +426,9 @@
 </Modal>
 <Modal Title="Confirm Deleting Many Items" Visible="@confirmDeleteModalVisible" OnOk="@handleDeleteOk" OnCancel="@handleDeleteCancel">
     <p>You are about to delete many items. Please confirm that this is what you want to do. You can disable this warning in the help menu.</p>
+</Modal>
+<Modal Title="@clearConfirmTitle" Visible="@confirmClearModalVisible" OkText="@clearConfirmOkText" CancelText="@("Cancel")" OnOk="@handleConfirmClearOk" OnCancel="@handleConfirmClearCancel">
+    <p>@clearConfirmMessage</p>
 </Modal>
 </body>
 
@@ -594,7 +598,61 @@
     public async void Clear() {
         var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
         await module.InvokeVoidAsync("closeMenu", "Edit");
-        await module.InvokeVoidAsync("clear");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (!hasExisting) {
+            await messageService.Info("System diagram is already empty.");
+            return;
+        }
+        ShowClearConfirmation(
+            "clear",
+            "Clear System Diagram & Bond Graphs",
+            "Clearing the system diagram will clear all elements on the canvas along with all generated bond graphs and state equations. Do you want to continue?",
+            "Clear");
+    }
+
+    // new system command
+    public async void NewSystem() {
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("closeMenu", "File");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (!hasExisting) {
+            await module.InvokeVoidAsync("clearBondGraphs");
+            ResetBondGraphState();
+            base.StateHasChanged();
+            await messageService.Info("Canvas is ready for a new system.");
+            return;
+        }
+        ShowClearConfirmation(
+            "new",
+            "Create New System",
+            "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs to create a new system?",
+            "Clear & New");
+    }
+
+    private void ResetBondGraphState() {
+        tabsDisabled = true;
+        currTab = "1";
+        causalOptions.Clear();
+        causalGraphs.Clear();
+        causalOptionDetails.Clear();
+        preparedCausalOptions.Clear();
+        causalSwitchOptions = new List<Option>();
+        latestSimplifiedBG = null;
+        maxIntegralStatesInRun = 0;
+        stateEquationsStored = Array.Empty<string>();
+        stateVarLatexOptions = Array.Empty<string>();
+        currentDerivations = Array.Empty<EquationDerivation>();
+        equationOptions = Array.Empty<string>();
+        equationSwitchOptions = new List<Option>();
+        equationErrorMessage = "";
+        selectedCausalOption = 0;
+        selectedEquation = 0;
+        diffIndex = 0;
+        showEquations = false;
+        leverPanelVisible = false;
+        EditStackHandler.undoRedoHandler.ResetBondGraphs(new BondGraph(), new BondGraph(), new BondGraph());
+        disableRedo = !EditStackHandler.undoRedoHandler.CanDo(1, false);
+        disableUndo = !EditStackHandler.undoRedoHandler.CanDo(1, true);
     }
 
     [JSInvokable]
@@ -809,8 +867,7 @@
     }
 
     // change the velocity in the frontend
-    public async void ChangeVelocity(int velocity) {
-        Index.selectedVelocity = new List<int> { velocity };
+    public async Task ChangeVelocity(int velocity) {
         var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
         await module.InvokeVoidAsync("setVelocity", velocity);
         app?.StateHasChanged();
@@ -1250,11 +1307,98 @@
         }).ToList();
     }
 
+    private static bool confirmClearModalVisible = false;
+    private static string clearConfirmTitle = "Clear Existing System?";
+    private static string clearConfirmMessage = "";
+    private static string clearConfirmOkText = "Clear";
+    private static string pendingClearAction = "";
+    private static string? pendingExampleFilename = null;
+    private static string? pendingSystemJsonToLoad = null;
+
+    private static void ShowClearConfirmation(string action, string title, string message, string okText) {
+        pendingClearAction = action;
+        clearConfirmTitle = title;
+        clearConfirmMessage = message;
+        clearConfirmOkText = okText;
+        confirmClearModalVisible = true;
+        app?.StateHasChanged();
+    }
+
+    [JSInvokable]
+    public static void RequestClearBeforeLoadJson(string json) {
+        pendingSystemJsonToLoad = json;
+        pendingExampleFilename = null;
+        ShowClearConfirmation(
+            "open",
+            "Open System Diagram",
+            "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs before opening this file?",
+            "Clear & Open");
+    }
+
+    [JSInvokable]
+    public static void ResetBondGraphStateFromJS() {
+        app?.ResetBondGraphState();
+        app?.StateHasChanged();
+    }
+
+    private async Task handleConfirmClearOk() {
+        confirmClearModalVisible = false;
+        string action = pendingClearAction;
+        string? exampleToLoad = pendingExampleFilename;
+        string? jsonToLoad = pendingSystemJsonToLoad;
+        pendingClearAction = "";
+        pendingExampleFilename = null;
+        pendingSystemJsonToLoad = null;
+
+        var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
+        await module.InvokeVoidAsync("clear");
+        ResetBondGraphState();
+        base.StateHasChanged();
+
+        if (action == "clear") {
+            await messageService.Info("System diagram and all bond graphs have been cleared.");
+        } else if (action == "new") {
+            await messageService.Info("Canvas and all bond graphs cleared for a new system.");
+        } else if (action == "example" && !string.IsNullOrEmpty(exampleToLoad)) {
+            await ExecuteLoadExampleAsync(exampleToLoad);
+            await messageService.Info("Canvas and all bond graphs cleared. Loaded example.");
+        } else if (action == "open" && !string.IsNullOrEmpty(jsonToLoad)) {
+            await module.InvokeVoidAsync("loadSystemDiagram", jsonToLoad);
+            base.StateHasChanged();
+            await messageService.Info("Canvas and all bond graphs cleared. Opened system diagram.");
+        }
+    }
+
+    private void handleConfirmClearCancel() {
+        confirmClearModalVisible = false;
+        pendingClearAction = "";
+        pendingExampleFilename = null;
+        pendingSystemJsonToLoad = null;
+        base.StateHasChanged();
+    }
+
     /// <summary>
     /// Loads a file in the example directory
     /// </summary>
     /// <param name="filename">The name of the example file without .bogl</param>
     private async void loadExample(string filename) {
+        var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
+        await module.InvokeVoidAsync("closeMenu", "Help");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (hasExisting) {
+            pendingExampleFilename = filename;
+            pendingSystemJsonToLoad = null;
+            ShowClearConfirmation(
+                "example",
+                "Load Example System",
+                "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs before loading this example?",
+                "Clear & Load");
+            return;
+        }
+        await ExecuteLoadExampleAsync(filename);
+    }
+
+    private async Task ExecuteLoadExampleAsync(string filename) {
         string xmlString = "";
 
         try {
@@ -1273,8 +1417,10 @@
         SystemDiagram sysDiagram = SystemDiagram.generateSystemDiagramFromXML(xmlString);
 
         var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
-        await module.InvokeVoidAsync("closeMenu", "Help");
+        await module.InvokeVoidAsync("clearBondGraphs");
+        ResetBondGraphState();
         await module.InvokeVoidAsync("loadSystemDiagram", sysDiagram.convertToJson());
+        base.StateHasChanged();
     }
 
     private static string errorMessage = "";

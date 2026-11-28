@@ -1305,6 +1305,602 @@ zoom 1
                 "Hydraulic passive circuit must label bonds with Pressure P, not Voltage V");
         }
 
+        [Test]
+        public async Task QuarterCar_SameDirectionUpward_ElementAndArcOrderIndependent() {
+            foreach (string r in RuleSetMap.NewRuleNames) {
+                await RuleSetMap.getInstance().loadRuleSet(r);
+            }
+
+            // Reproduces user-drawn vertical Quarter Car where Top Mass (m_5), Middle Mass (m_6),
+            // and bottom Velocity_Input V(t) all move UP (VELOCITY 3), with Top Mass placed first
+            // and arcs drawn top-down vs bottom-up.
+            string topDownXml = @"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MT_Mass
+	x 160
+	y -120
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y 80
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 160
+	y 180
+	modifiers {
+	}
+}
+{
+	name System_MT_Velocity_Input
+	x 160
+	y 280
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 100
+	y -20
+	modifiers {
+	}
+}
+{
+	name System_MT_Damper
+	x 220
+	y -20
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 4
+}
+{
+	element1 0
+	element2 5
+}
+{
+	element1 4
+	element2 1
+}
+{
+	element1 5
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}";
+
+            string bottomUpXml = @"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MT_Velocity_Input
+	x 160
+	y 280
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 160
+	y 180
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y 80
+	modifiers {
+	VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 100
+	y -20
+	modifiers {
+	}
+}
+{
+	name System_MT_Damper
+	x 220
+	y -20
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y -120
+	modifiers {
+		VELOCITY 3
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 2
+	element2 4
+}
+{
+	element1 3
+	element2 5
+}
+{
+	element1 4
+	element2 5
+}";
+
+            var results = new List<(string Name, string[] Eqs, List<string> BondSignatures)>();
+            foreach (var (name, xml) in new[] { ("topDown", topDownXml), ("bottomUp", bottomUpXml) }) {
+                var sd = SystemDiagram.generateSystemDiagramFromXML(xml);
+                var res = BondGraphFactory.generateBondGraphsWithDetails(sd.convertToDesignGraph());
+                Assert.That(res.CausalOptions, Is.Not.Empty, $"{name}: no causal options");
+                var opt = res.CausalOptions.First(o => o.IsMaxIntegral);
+                new BondGraph.BondGraphWrapper(opt.Graph).AssignBondLabels();
+                var eqs = new StateEquationSet(opt.Graph).GetFinalEquations();
+
+                var bonds = opt.Graph.getBonds();
+                // 1. Source Sf must always point outward (never as a sink)
+                foreach (var b in bonds) {
+                    Assert.That(b.getSink().GetTypeChar(), Is.Not.EqualTo('f').And.Not.EqualTo('e'),
+                        $"{name}: source must never be a sink ({b.getSource().label} -> {b.getSink().label})");
+                }
+                // 2. Every inter-junction backbone bond must flow upward from Sf toward the masses:
+                // specifically, the 0-junction adjacent to Sf must NOT point back into a 1-junction fed by Sf.
+                var sfBond = bonds.First(b => b.getSource().GetTypeChar() == 'f');
+                Assert.That(sfBond.getSink().label, Does.StartWith("0 ").Or.StartWith("1 "),
+                    $"{name}: Sf should feed 0/1 junction");
+                // 3. No spring/mass equation should be inverted between bottom road input and masses:
+                // Bottom tire spring x' = v_in - p_mid/m_mid (positive +v_in, negative -p_mid/m_mid)
+                // Upper suspension spring x' = p_mid/m_mid - p_top/m_top (both +K*x contributions positive at top mass)
+                Assert.That(eqs.Length, Is.EqualTo(4), $"{name}: expected 4 state equations");
+                string allEqs = string.Join(" | ", eqs);
+                TestContext.WriteLine($"[{name}] Eqs: {allEqs}");
+                foreach (var b in bonds) {
+                    TestContext.WriteLine($"  {b.getSource().label} -> {b.getSink().label} (e={b.effortLabel}, f={b.flowLabel})");
+                }
+
+                // Bottom spring eq mentions v_ and has positive +v_ (or starts with v_) and negative -p/m
+                string bottomSpringEq = eqs.First(e => e.Contains("v_{"));
+                Assert.That(bottomSpringEq, Does.Contain("v_{").And.Contain("- \\frac{p_{"),
+                    $"{name}: bottom spring displacement must equal v_road - v_unsprung: {bottomSpringEq}");
+                Assert.That(bottomSpringEq, Does.Not.Contain("- v_{").And.Not.Contain("-v_{"),
+                    $"{name}: same-direction road input must have positive +v in x': {bottomSpringEq}");
+
+                // Identify top (sprung) mass by having only 2 coupling terms (its own p' and the mid mass p', no other x')
+                // Actually: sprung mass has ONLY 1 spring x' term in its p' equation, while unsprung mass has 2 spring x' terms!
+                string sprungMassEq = eqs.Where(e => e.StartsWith("p_{"))
+                    .First(e => System.Text.RegularExpressions.Regex.Matches(e, @"K_\{\d+\} x_\{\d+\}").Count == 1);
+                Assert.That(sprungMassEq, Does.Not.Contain("- K_"),
+                    $"{name}: upward power flow must push sprung mass with +K x (no -K x): {sprungMassEq}");
+
+                var sigs = bonds.Select(b => $"{b.getSource().GetTypeChar()}->{b.getSink().GetTypeChar()}").OrderBy(s => s).ToList();
+                results.Add((name, eqs, sigs));
+            }
+
+            Assert.That(results[0].BondSignatures, Is.EqualTo(results[1].BondSignatures),
+                "Top-down and bottom-up drawings of the same Quarter Car must produce identical bond topologies and directions");
+        }
+
+        [Test]
+        public async Task BasicTwoMassSystem1_WithHorizontalVelocities_InspectAndVerifySubscripts() {
+            foreach (string r in RuleSetMap.NewRuleNames) {
+                await RuleSetMap.getInstance().loadRuleSet(r);
+            }
+            string xml = File.ReadAllText(Path.Combine(FindExamplesDir(), "basic-two-mass-system1.bogl"));
+            SystemDiagram sd = SystemDiagram.generateSystemDiagramFromXML(xml);
+            foreach (var el in sd.getElements()) {
+                if (el.getType() is 0 or 4) { // Mass or Force Input -> horizontal right VELOCITY 2
+                    el.setVelocity(2);
+                }
+            }
+            BondGraphGenerationResult res = BondGraphFactory.generateBondGraphsWithDetails(sd.convertToDesignGraph());
+            BondGraph opt = res.CausalOptions.First(o => o.IsMaxIntegral).Graph;
+            new BondGraph.BondGraphWrapper(opt).AssignBondLabels();
+            var stateSet = new StateEquationSet(opt);
+            var eqs = stateSet.GetFinalEquations();
+
+            // Verify mass1 -> spring(0) -> mass2 aligns rightward with +x velocity arrows in BOTH Simplified and Causal BG,
+            // while Se:F pushes into mass2 (no redundant 1->1 junction) and all state equations preserve physical signs.
+            var causalBonds = opt.getBonds();
+            var causalElements = causalBonds.SelectMany(b => new[] { b.getSource(), b.getSink() }).Distinct().ToList();
+            var j0 = causalElements.First(e => e.GetTypeChar() == '0');
+            var seNode = causalElements.First(e => e.GetTypeChar() == 'e');
+            var seBond = causalBonds.First(b => ReferenceEquals(b.getSource(), seNode) || ReferenceEquals(b.getSink(), seNode));
+            Assert.That(ReferenceEquals(seBond.getSource(), seNode), Is.True, "Se:F must push into mass2 junction");
+            var m2Junction = seBond.getSink();
+            Assert.That(m2Junction.GetTypeChar(), Is.EqualTo('1'), "Se:F must connect directly to mass2's 1-junction without a redundant 1->1 bond");
+            var m1Junction = causalBonds
+                .Select(b => ReferenceEquals(b.getSource(), j0) ? b.getSink() : (ReferenceEquals(b.getSink(), j0) ? b.getSource() : null))
+                .First(n => n != null && n.GetTypeChar() == '1' && !ReferenceEquals(n, m2Junction))!;
+
+            Assert.That(causalBonds.Any(b => ReferenceEquals(b.getSource(), m1Junction) && ReferenceEquals(b.getSink(), j0)),
+                "With +x right velocities on both masses, 1(m1) -> 0(K) must point rightward");
+            Assert.That(causalBonds.Any(b => ReferenceEquals(b.getSource(), j0) && ReferenceEquals(b.getSink(), m2Junction)),
+                "With +x right velocities on both masses, 0(K) -> 1(m2) must point rightward");
+
+            var simplifiedDirSigs = Newtonsoft.Json.Linq.JArray.Parse(Newtonsoft.Json.Linq.JObject.Parse(res.SimplifiedBG.convertToJson())["bonds"]!.ToString())
+                .Where(x => (bool)x["hasDirection"]!).Select(x => $"{x["sourceID"]}->{x["targetID"]}").OrderBy(s => s).ToList();
+            var causalSigs = Newtonsoft.Json.Linq.JArray.Parse(Newtonsoft.Json.Linq.JObject.Parse(opt.convertToJson())["bonds"]!.ToString())
+                .Select(x => $"{x["sourceID"]}->{x["targetID"]}").OrderBy(s => s).ToList();
+            Assert.That(simplifiedDirSigs, Is.EqualTo(causalSigs), "Simplified dir bonds and Causal bonds must match exactly");
+
+            foreach (var b in causalBonds) {
+                Assert.That(b.effortSubscript, Does.Not.Contain(","), $"Compound effort subscript on {b.getSource().label} -> {b.getSink().label}");
+                Assert.That(b.flowSubscript, Does.Not.Contain(","), $"Compound flow subscript on {b.getSource().label} -> {b.getSink().label}");
+                Assert.That(b.effortSubscript, Is.Not.Empty);
+                Assert.That(b.flowSubscript, Is.Not.Empty);
+            }
+            // Verify step-by-step derivation text has no compound "3,2" bond subscripts either
+            string allStepLatex = string.Join("\n", stateSet.GetDerivations().SelectMany(d => d.Steps).SelectMany(s => s.LatexEquations));
+            Assert.That(allStepLatex, Does.Not.Contain("_{3,2}"), "Derivation steps must use single bond subscripts");
+            Assert.That(eqs.Length, Is.EqualTo(4));
+            var m2I = causalBonds
+                .Select(b => ReferenceEquals(b.getSource(), m2Junction) ? b.getSink() : (ReferenceEquals(b.getSink(), m2Junction) ? b.getSource() : null))
+                .First(n => n != null && n.GetTypeChar() == 'I')!;
+            string m2Eq = eqs.First(e => e.StartsWith($"p_{{{m2I.GetID()}}}'"));
+            Assert.That(m2Eq, Does.Contain($"F_{{{seNode.GetID()}}}").And.Not.Contain($"-F_{{{seNode.GetID()}}}").And.Not.Contain($"- F_{{{seNode.GetID()}}}"),
+                $"Applied rightward force must accelerate m2 positively: {m2Eq}");
+        }
+
+        [Test]
+        public void InterJunction_Direct1To1_UsesSingleBondSubscripts() {
+            // Se:F(0) -> 1(1) -> 1(2) -> I:m(3)
+            BondGraph bg = CreateGraph(
+                new[] {
+                    ("se", "Se:F", 0),
+                    ("j1a", "1", 1),
+                    ("j1b", "1", 2),
+                    ("im", "I:m", 3),
+                },
+                new[] {
+                    (0, 1, true, false), // Se -> 1a (stroke at 1a)
+                    (1, 2, true, false), // 1a -> 1b (stroke at 1b: 1a sends effort to 1b, 1b sends flow to 1a)
+                    (2, 3, true, false), // 1b -> I:m (stroke at I:m => integral I)
+                });
+            new BondGraph.BondGraphWrapper(bg).AssignBondLabels();
+            var interBond = bg.getBonds().First(b => b.getSource().GetID() == 1 && b.getSink().GetID() == 2);
+            Assert.That(interBond.effortSubscript, Does.Not.Contain(","));
+            Assert.That(interBond.flowSubscript, Does.Not.Contain(","));
+            Assert.That(interBond.effortSubscript, Is.EqualTo("1"));
+            Assert.That(interBond.flowSubscript, Is.EqualTo("1"));
+
+            var stateSet = new StateEquationSet(bg);
+            var eqs = stateSet.GetFinalEquations();
+            Assert.That(eqs.Length, Is.EqualTo(1));
+            string allStepLatex = string.Join("\n", stateSet.GetDerivations().SelectMany(d => d.Steps).SelectMany(s => s.LatexEquations));
+            Assert.That(allStepLatex, Does.Not.Contain("_{1,2}").And.Not.Contain("_{2,1}"));
+        }
+
+        [Test]
+        public async Task Pulley_UShapeLayout_BeltLabels_And_VelocityDirections() {
+            foreach (string r in RuleSetMap.NewRuleNames) {
+                await RuleSetMap.getInstance().loadRuleSet(r);
+            }
+            // Pulley (CCW = vel1) at top center, left leg Belt (K,b) -> Mass (Down = vel7) -> Force (Down = vel7),
+            // right leg Belt (K,b) -> Mass (Up = vel3) -> Spring -> Ground
+            string bogl = @"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MR_Pulley_Grounded
+	x 0
+	y -200
+	modifiers {
+		VELOCITY 1
+		INERTIA
+		FRICTION
+	}
+}
+{
+	name System_MR_Belt
+	x -150
+	y -80
+	modifiers {
+		STIFFNESS
+		DAMPING
+	}
+}
+{
+	name System_MT_Mass
+	x -150
+	y 60
+	modifiers {
+		VELOCITY 7
+	}
+}
+{
+	name System_MT_Force_Input
+	x -150
+	y 200
+	modifiers {
+		VELOCITY 7
+	}
+}
+{
+	name System_MR_Belt
+	x 150
+	y -80
+	modifiers {
+		STIFFNESS
+		DAMPING
+	}
+}
+{
+	name System_MT_Mass
+	x 150
+	y 60
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 150
+	y 200
+	modifiers {
+	}
+}
+{
+	name System_MT_Ground
+	x 150
+	y 340
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+	leverArm -r
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 0
+	element2 4
+	leverArm r
+}
+{
+	element1 4
+	element2 5
+}
+{
+	element1 5
+	element2 6
+}
+{
+	element1 6
+	element2 7
+}
+";
+            var sys = SystemDiagram.generateSystemDiagramFromXML(bogl);
+            var res = BondGraphFactory.generateBondGraphsWithDetails(sys.convertToDesignGraph());
+            var simpBG = res.SimplifiedBG;
+            var orientation = BondGraphEmbedder.ResolveOrientation(sys);
+            var flowL2R = BondGraphEmbedder.ResolveFlowLeftToRight(sys);
+            var flowB2T = BondGraphEmbedder.ResolveFlowBottomToTop(sys);
+            var embedder = new BondGraphEmbedder(simpBG, orientation, flowL2R, flowB2T);
+            embedder.embedBondGraph();
+
+            var labels = simpBG.getElements().Values.Select(e => e.label).ToList();
+            Assert.That(labels.Any(l => l.Contains("_Belt") || l.Contains("set_integral")), Is.False,
+                "Belt elements must render as C:K / R:b without raw _Belt or set_integral labels");
+            Assert.That(labels.Count(l => l == "C:K"), Is.GreaterThanOrEqualTo(2));
+            Assert.That(labels.Count(l => l == "R:b"), Is.GreaterThanOrEqualTo(2));
+
+            var tfs = simpBG.getElements().Values.Where(e => e.label.StartsWith("TF:")).OrderBy(e => e.getX()).ToList();
+            Assert.That(tfs.Count, Is.EqualTo(2));
+            var hub = simpBG.getElements().Values.First(e => e.label == "1" && simpBG.getBonds()
+                .Where(b => b.getSource() == e || b.getSink() == e)
+                .Select(b => b.getSource() == e ? b.getSink() : b.getSource())
+                .Distinct()
+                .Count(tfs.Contains) == 2);
+            TestContext.WriteLine($"orientation={orientation}, hub=({hub.getX()},{hub.getY()}), tf0=({tfs[0].getX()},{tfs[0].getY()}), tf1=({tfs[1].getX()},{tfs[1].getY()})");
+            Assert.That(tfs[0].getX(), Is.LessThan(hub.getX()), "Left TF must be to the left of the pulley hub");
+            Assert.That(tfs[1].getX(), Is.GreaterThan(hub.getX()), "Right TF must be to the right of the pulley hub");
+            Assert.That(simpBG.getElements().Values.Max(e => e.getY()), Is.GreaterThan(hub.getY()),
+                "Pulley legs must descend below the pulley hub in a U-shape");
+
+            // Left TF bond must flow hub -> leftTF (reflecting CCW / Down), right TF bond must flow rightTF -> hub (reflecting Up / CCW)
+            var leftHubBond = simpBG.getBonds().Last(b => (b.getSource() == hub && b.getSink() == tfs[0]) || (b.getSink() == hub && b.getSource() == tfs[0]));
+            var rightHubBond = simpBG.getBonds().Last(b => (b.getSource() == hub && b.getSink() == tfs[1]) || (b.getSink() == hub && b.getSource() == tfs[1]));
+            Assert.That(leftHubBond.getSource(), Is.EqualTo(hub), "Left pulley bond should point away from hub (left/down)");
+            Assert.That(rightHubBond.getSink(), Is.EqualTo(hub), "Right pulley bond should point into hub (up/left)");
+        }
+
+        [Test]
+        public async Task RackAndPinion_MassLabel_And_AllIntegralOptions() {
+            foreach (string r in RuleSetMap.NewRuleNames) {
+                await RuleSetMap.getInstance().loadRuleSet(r);
+            }
+            string BuildRackPinionXml(bool compliantShaft) {
+                string shaftMods = compliantShaft ? "\t\tSTIFFNESS\n" : "";
+                return $@"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{{
+	name System_MR_Gear
+	x 0
+	y -150
+	modifiers {{
+		VELOCITY 1
+		INERTIA
+	}}
+}}
+{{
+	name System_MR_Shaft
+	x 150
+	y -150
+	modifiers {{
+{shaftMods}	}}
+}}
+{{
+	name System_MR_Flywheel
+	x 300
+	y -150
+	modifiers {{
+		VELOCITY 1
+		INERTIA
+	}}
+}}
+{{
+	name System_MR_Torque_Input
+	x 450
+	y -150
+	modifiers {{
+		VELOCITY 1
+	}}
+}}
+{{
+	name System_MR_Rack
+	x -60
+	y 50
+	modifiers {{
+		VELOCITY 7
+		INERTIA
+	}}
+}}
+{{
+	name System_MT_Spring
+	x -160
+	y 220
+	modifiers {{
+	}}
+}}
+{{
+	name System_MT_Damper
+	x 40
+	y 220
+	modifiers {{
+	}}
+}}
+{{
+	name System_MT_Ground
+	x -60
+	y 360
+	modifiers {{
+	}}
+}}
+
+[Arcs]
+{{
+	element1 0
+	element2 1
+}}
+{{
+	element1 1
+	element2 2
+}}
+{{
+	element1 2
+	element2 3
+}}
+{{
+	element1 0
+	element2 4
+}}
+{{
+	element1 4
+	element2 5
+}}
+{{
+	element1 4
+	element2 6
+}}
+{{
+	element1 5
+	element2 7
+}}
+{{
+	element1 6
+	element2 7
+}}
+";
+            }
+
+            // 1. Rigid shaft: 3 coupled I elements (Flywheel I:J, Pinion I:J, Rack I:m) => 3 causal options, each making a different I integral
+            var sysRigid = SystemDiagram.generateSystemDiagramFromXML(BuildRackPinionXml(compliantShaft: false));
+            var resRigid = BondGraphFactory.generateBondGraphsWithDetails(sysRigid.convertToDesignGraph());
+            var rigidGraphs = resRigid.CausalOptions.Where(o => o.IsMaxIntegral).Select(o => o.Graph).ToList();
+            Assert.That(rigidGraphs.Count, Is.GreaterThanOrEqualTo(3), "Rigid shaft Rack & Pinion should produce at least 3 max-integral causal options (covering each coupled I)");
+            foreach (var g in rigidGraphs) {
+                new BondGraph.BondGraphWrapper(g).AssignBondLabels();
+                var iLabels = g.getElements().Values.Where(e => e.label.StartsWith("I:")).Select(e => e.label).ToList();
+                Assert.That(iLabels.Count(l => l == "I:m"), Is.EqualTo(1), "Rack must be labeled I:m (translational mass), not I:J");
+                Assert.That(iLabels.Count(l => l == "I:J"), Is.GreaterThanOrEqualTo(2));
+            }
+            // Verify one option has I:m in integral causality and two have I:J in integral causality
+            int mIntegralOpts = rigidGraphs.Count(g => g.getBonds().Any(b =>
+                b.HasCausalStroke() && ((b.getSink().label == "I:m" && b.GetCausalDirection()) || (b.getSource().label == "I:m" && !b.GetCausalDirection()))));
+            Assert.That(mIntegralOpts, Is.GreaterThanOrEqualTo(1), "At least one causal option must place Rack I:m in integral causality");
+
+            // 2. Compliant shaft: Flywheel I:J independent + Pinion I:J & Rack I:m across TF => 2 max-integral causal options (Pinion integral vs Rack integral)
+            var sysStiff = SystemDiagram.generateSystemDiagramFromXML(BuildRackPinionXml(compliantShaft: true));
+            var resStiff = BondGraphFactory.generateBondGraphsWithDetails(sysStiff.convertToDesignGraph());
+            var stiffGraphs = resStiff.CausalOptions.Where(o => o.IsMaxIntegral).Select(o => o.Graph).ToList();
+            Assert.That(stiffGraphs.Count, Is.GreaterThanOrEqualTo(2), "Compliant shaft Rack & Pinion must produce options for both Pinion and Rack as state");
+            int stiffMIntegral = stiffGraphs.Count(g => g.getBonds().Any(b =>
+                b.HasCausalStroke() && ((b.getSink().label == "I:m" && b.GetCausalDirection()) || (b.getSource().label == "I:m" && !b.GetCausalDirection()))));
+            int stiffMDeriv = stiffGraphs.Count(g => g.getBonds().Any(b =>
+                b.HasCausalStroke() && ((b.getSink().label == "I:m" && !b.GetCausalDirection()) || (b.getSource().label == "I:m" && b.GetCausalDirection()))));
+            Assert.That(stiffMIntegral, Is.GreaterThanOrEqualTo(1), "Must include option where Rack I:m is integral");
+            Assert.That(stiffMDeriv, Is.GreaterThanOrEqualTo(1), "Must include option where Rack I:m is derivative (Pinion integral)");
+        }
+
         private static string FindExamplesDir() {
             string[] candidates = {
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "examples"),

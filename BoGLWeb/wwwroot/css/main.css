@@ -650,7 +650,9 @@ hr:not([size]) {
     display: flex;
     height: 60px;
     justify-content: center;
-    margin: 18px auto;
+    margin: 0 auto;
+    position: relative;
+    top: 28px;
     width: 60px
 }
 
@@ -699,12 +701,12 @@ hr:not([size]) {
 }
 
 .topArrow {
-    margin-top: -5px
+    margin-top: 0
 }
 
 .bottomArrow {
     margin-left: -12px;
-    margin-top: 5px
+    margin-top: 0
 }
 
 .sideTopArrow {
@@ -712,6 +714,8 @@ hr:not([size]) {
 }
 
 #velocities {
+    height: 116px;
+    margin: 4px 0;
     position: relative
 }
 
@@ -719,7 +723,7 @@ hr:not([size]) {
     color: #475569;
     font-size: 10px;
     line-height: 12px;
-    margin-top: -18px;
+    margin-top: 2px;
     min-height: 12px;
     text-align: center;
 }

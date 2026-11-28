@@ -156,20 +156,23 @@ namespace BoGLWeb {
                     label = "TF:" + leverModLabel["lever_mod:".Length..];
                     useExactParam = true;
                 } else {
+                    bool matched = false;
                     foreach (string l in node.localLabels) {
                         label += l + " ";
                         string strippedLabel = l.Replace("_Added", "");
                         if (bondGraphLabels.ContainsKey(strippedLabel)) {
                             bondGraphLabels.TryGetValue(strippedLabel, out label);
+                            matched = true;
                             break;
                         } else if (l == "0" || l == "1") {
                             label = l;
+                            matched = true;
                             break;
                         }
                     }
 
                     // Fallback mappings for Rules_V2 labels that omit domain suffixes
-                    if (!label.Contains(':') && label != "0" && label != "1") {
+                    if (!matched) {
                         if (node.localLabels.Contains("_Belt")) {
                             label = node.localLabels.Contains("C:") ? "C:K" : "R:b";
                         } else if (node.localLabels.Contains("_Bearing")) {
@@ -893,7 +896,7 @@ namespace BoGLWeb {
                         b.flowSubscript = twoPort.GetID().ToString();
                     } else {
                         b.flowLabel = GetFlowPrefix(GetElementDomain(src));
-                        b.flowSubscript = $"{src.GetID()},{dst.GetID()}";
+                        b.flowSubscript = GetInterJunctionSubscript(b, src, dst, forEffort: false);
                     }
 
                     // 2) Effort label & subscript
@@ -919,9 +922,22 @@ namespace BoGLWeb {
                         b.effortSubscript = twoPort.GetID().ToString();
                     } else {
                         b.effortLabel = GetEffortPrefix(GetElementDomain(src));
-                        b.effortSubscript = $"{src.GetID()},{dst.GetID()}";
+                        b.effortSubscript = GetInterJunctionSubscript(b, src, dst, forEffort: true);
                     }
                 }
+            }
+
+            /// <summary>
+            /// Returns a single-ID subscript for a bond directly connecting two junctions (1-to-1 effort or 0-to-0 flow),
+            /// choosing the effort- or flow-determining end from causality.
+            /// </summary>
+            public static string GetInterJunctionSubscript(Bond b, Element src, Element dst, bool forEffort) {
+                Element chosen = b.HasCausalStroke()
+                    ? (forEffort
+                        ? (b.GetCausalDirection() ? dst : src)
+                        : (b.GetCausalDirection() ? src : dst))
+                    : src;
+                return chosen.GetID().ToString();
             }
 
             private static bool IsOnePortChar(char t) => t is 'I' or 'C' or 'R' or 'E' or 'F';

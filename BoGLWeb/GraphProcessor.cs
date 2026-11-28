@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using BoGLWeb.BaseClasses;
 using BoGLWeb.Prop;
 using GraphSynth.Representation;
@@ -161,9 +162,9 @@ namespace BoGLWeb {
             }
         }
 
-        private static void ApplyRulesListExhaustively(designGraph graph, IReadOnlyList<grammarRule> rules, int maxSteps = 500) {
-            HashSet<string> seen = new(StringComparer.Ordinal);
-            seen.Add(GetSearchStateSignature(graph));
+        private static void ApplyRulesListExhaustively(designGraph graph, IReadOnlyList<grammarRule> rules, int maxSteps = 500, bool stopOnRepeatState = true) {
+            HashSet<string>? seen = stopOnRepeatState ? new(StringComparer.Ordinal) : null;
+            seen?.Add(GetSearchStateSignature(graph));
             int steps = 0;
             while (steps < maxSteps) {
                 option? matched = null;
@@ -179,9 +180,11 @@ namespace BoGLWeb {
                 }
                 matched.apply(graph, null);
                 steps++;
-                string sig = GetSearchStateSignature(graph);
-                if (!seen.Add(sig)) {
-                    break;
+                if (seen != null) {
+                    string sig = GetSearchStateSignature(graph);
+                    if (!seen.Add(sig)) {
+                        break;
+                    }
                 }
             }
         }
@@ -209,7 +212,15 @@ namespace BoGLWeb {
             ApplyRuleSetExhaustively(this.systemGraph, "Rules_V2/PlaneMotionRuleset");
             ApplyRuleSetExhaustively(this.systemGraph, "Rules_V2/PlaneMotionRuleset2");
             ApplyRuleSetExhaustively(this.systemGraph, "Rules_V2/BondGraph_dir_ruleset", inParallel: true);
-            ApplyRuleSetExhaustively(this.systemGraph, "Rules_V2/BondGraph2_dir_ruleset");
+            // Exclude Parallel0/1_dir_assignment from running before source propagation: they orient parallel
+            // diamonds purely by GraphSynth node-iteration order, which can invert backbone power directions.
+            ruleSet bg2RuleSet = RuleSetMap.getInstance().getRuleSet("Rules_V2/BondGraph2_dir_ruleset");
+            List<grammarRule> bg2WithoutParallelAssignment = bg2RuleSet.rules
+                .Where(r => !string.Equals(r.name, "Parallel0_dir_assignment", StringComparison.OrdinalIgnoreCase)
+                         && !string.Equals(r.name, "Parallel1_dir_assignment", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            ApplyRulesListExhaustively(this.systemGraph, bg2WithoutParallelAssignment, stopOnRepeatState: false);
+            PropagateDirectionsBreadthFirstV2(this.systemGraph);
             ApplyRuleSetExhaustively(this.systemGraph, "Rules_V2/dir_propagation_simple_ruleset");
             EnsureAllBondsHaveDirection(this.systemGraph);
             ResolveVelocitySignsBeforeSimplificationV2(this.systemGraph);
@@ -443,6 +454,9 @@ namespace BoGLWeb {
                 if (!lever.localLabels.Contains("rot_hub")) {
                     lever.localLabels.Add("rot_hub");
                 }
+                if (isPulley && !lever.localVariables.Contains("vf_pulley_hub")) {
+                    lever.localVariables.Add("vf_pulley_hub");
+                }
 
                 int armIdx = 0;
                 foreach (arc inc in incident) {
@@ -525,6 +539,11 @@ namespace BoGLWeb {
 
                     node port = new($"lever_port_{lever.name}_{armIdx}");
                     port.localLabels.Add("1");
+                    if (isPulley) {
+                        int armSign = rawArm.StartsWith("-", StringComparison.Ordinal) ? -1 : 1;
+                        int expectedPortUpSign = pivotScreenCCW * armSign;
+                        port.localVariables.Add(expectedPortUpSign < 0 ? "vf_coord_neg" : "vf_coord_pos");
+                    }
                     g.addNode(port);
 
                     node tf = new($"lever_tf_{lever.name}_{armIdx}");
@@ -675,6 +694,116 @@ namespace BoGLWeb {
             g.internallyConnectGraph();
         }
 
+        /// <summary>
+        /// Assigns power-flow <c>dir</c> arcs breadth-first outward from active Sources (<c>Se</c>/<c>Sf</c>)
+        /// so parallel diamonds and chains follow source-to-system power flow independently of UI element/arc order.
+        /// Falls back to <c>_Gravity</c> sources and then passive source-free components.
+        /// </summary>
+        private static void PropagateDirectionsBreadthFirstV2(designGraph g) {
+            static bool IsLeafOrGround(node n) =>
+                n.localLabels.Any(l => l is "I:" or "C:" or "R:" or "1GND");
+            static bool IsSourceNode(node n) =>
+                n.localLabels.Any(l => l is "Se" or "Sf");
+
+            var dirLookup = new HashSet<(node From, node To)>(
+                g.arcs.Where(a => a.localLabels.Contains("dir") && !a.localLabels.Contains("GND_arc") && a.From != null && a.To != null)
+                      .Select(a => (a.From, a.To)));
+
+            bool HasAnyDirBetween(node a, node b) =>
+                dirLookup.Contains((a, b)) || dirLookup.Contains((b, a));
+
+            void AddDirArc(node from, node to, arc? carrier) {
+                if (HasAnyDirBetween(from, to)) {
+                    return;
+                }
+                if (carrier != null && !carrier.localLabels.Contains("none")) {
+                    carrier.localLabels.Add("none");
+                }
+                arc dirArc = new("dir") { directed = true };
+                dirArc.localLabels.Add("dir");
+                g.addArc(dirArc, from, to);
+                dirLookup.Add((from, to));
+            }
+
+            var dist = new Dictionary<node, int>();
+            var visitOrder = new Dictionary<node, int>();
+            int nextOrder = 0;
+
+            void RunWave(IEnumerable<node> seeds, int initialDist = 0, Dictionary<node, int>? customInitialDist = null) {
+                var queue = new Queue<node>();
+                foreach (node seed in seeds) {
+                    if (dist.ContainsKey(seed)) {
+                        continue;
+                    }
+                    dist[seed] = customInitialDist != null && customInitialDist.TryGetValue(seed, out int d0) ? d0 : initialDist;
+                    visitOrder[seed] = nextOrder++;
+                    queue.Enqueue(seed);
+                }
+
+                while (queue.Count > 0) {
+                    node u = queue.Dequeue();
+                    int du = dist[u];
+
+                    foreach (arc a in g.arcs.ToList()) {
+                        if (a.localLabels.Contains("dir") || a.localLabels.Contains("GND_arc") || a.From == null || a.To == null) {
+                            continue;
+                        }
+                        node? v = a.From == u ? a.To : (a.To == u ? a.From : null);
+                        if (v == null || ReferenceEquals(v, u)) {
+                            continue;
+                        }
+
+                        if (dirLookup.Contains((v, u))) {
+                            // Existing dir points into u; never walk backwards against it
+                            continue;
+                        }
+
+                        if (dirLookup.Contains((u, v))) {
+                            // Follow existing forward dir (e.g., Se->1 or TF/GY) into unvisited junctions
+                            if (!dist.ContainsKey(v) && !IsLeafOrGround(v) && !IsSourceNode(v)) {
+                                dist[v] = du + 1;
+                                visitOrder[v] = nextOrder++;
+                                queue.Enqueue(v);
+                            }
+                            continue;
+                        }
+
+                        if (IsSourceNode(v)) {
+                            // Never direct passive power back into a Source
+                            continue;
+                        }
+
+                        if (!dist.TryGetValue(v, out int dv)) {
+                            dist[v] = du + 1;
+                            visitOrder[v] = nextOrder++;
+                            AddDirArc(u, v, a);
+                            if (!IsLeafOrGround(v)) {
+                                queue.Enqueue(v);
+                            }
+                        } else if (du < dv || (du == dv && visitOrder[u] < visitOrder[v])) {
+                            AddDirArc(u, v, a);
+                        } else {
+                            AddDirArc(v, u, a);
+                        }
+                    }
+                }
+            }
+
+            // Wave 1: Active driving sources (exclude _Gravity body forces so Gravity cannot override road/actuator inputs)
+            var activeSources = g.nodes
+                .Where(n => IsSourceNode(n) && !n.localLabels.Contains("_Gravity"))
+                .ToList();
+            RunWave(activeSources);
+
+            // Wave 2: Gravity-only components (no active driving source attached)
+            var gravitySources = g.nodes
+                .Where(n => IsSourceNode(n) && n.localLabels.Contains("_Gravity") && !dist.ContainsKey(n))
+                .ToList();
+            RunWave(gravitySources);
+
+            g.internallyConnectGraph();
+        }
+
         private static void EnsureAllBondsHaveDirection(designGraph g) {
             bool changed = true;
             int guard = 0;
@@ -746,6 +875,7 @@ namespace BoGLWeb {
                 n.localLabels.RemoveAll(l =>
                     l.StartsWith("vf_", StringComparison.Ordinal)
                     && !(keepNegSource && l == "vf_neg_source"));
+                n.localVariables.RemoveAll(l => l.StartsWith("vf_", StringComparison.Ordinal));
             }
         }
 
@@ -760,6 +890,11 @@ namespace BoGLWeb {
             VelocityFrame frame = new(xPosRight, yPosUp, rotPosCCW);
 
             foreach (node n in g.nodes) {
+                if (n.localLabels.Contains("Rack") && n.localLabels.RemoveAll(l => l == "Include_Inertia") > 0) {
+                    if (!n.localLabels.Contains("Include_Mass")) {
+                        n.localLabels.Add("Include_Mass");
+                    }
+                }
                 bool isRot = n.localLabels.RemoveAll(l => l == "vf_rot_domain") > 0
                     || n.localLabels.Any(l => l is "Torque_Input" or "Flywheel" or "Shaft" or "Gear" or "Belt" or "Pulley_Grounded");
 
@@ -774,6 +909,9 @@ namespace BoGLWeb {
                     continue;
                 }
                 n.localLabels.Add("vf_screen_vel:" + velId);
+                if (!isRot) {
+                    n.localVariables.Add("vf_trans_vel:" + velId);
+                }
 
                 string axis = VelocityFrame.GetVelocityAxis(velId, isRot);
                 int sign = frame.GetVelocitySign(velId, isRot);
@@ -797,7 +935,9 @@ namespace BoGLWeb {
         private static void ResolveVelocitySignsBeforeSimplificationV2(designGraph g) {
             int gravSign = g.globalLabels.Contains("vf_y_neg") ? 1 : -1;
 
-            // Propagate body coordinate sign onto adjacent inertial storage (I:) so 1-1 merges never erase it.
+            // Propagate body coordinate sign, translational screen arrow, and canvas coordinates onto localVariables
+            // of both the body junction and adjacent inertial storage (I:) so 1-1 merges never erase them and
+            // containsAllLocalLabels=true rules are never blocked by transient vf_* tags.
             foreach (node n in g.nodes) {
                 bool bodyNeg = n.localLabels.Contains("vf_body_neg");
                 bool bodyPos = n.localLabels.Contains("vf_body_pos");
@@ -805,13 +945,21 @@ namespace BoGLWeb {
                     continue;
                 }
                 string coordTag = bodyNeg ? "vf_coord_neg" : "vf_coord_pos";
-                if (!n.localLabels.Contains(coordTag)) {
-                    n.localLabels.Add(coordTag);
+                string? transVelTag = n.localVariables.FirstOrDefault(l => l.StartsWith("vf_trans_vel:", StringComparison.Ordinal));
+                string? xyTag = n.localVariables.FirstOrDefault(l => l.StartsWith("vf_xy:", StringComparison.Ordinal));
+                if (!n.localVariables.Contains(coordTag)) {
+                    n.localVariables.Add(coordTag);
                 }
                 foreach (arc a in g.arcs) {
                     node? other = a.From == n ? a.To : (a.To == n ? a.From : null);
-                    if (other != null && other.localLabels.Contains("I:") && !other.localLabels.Contains(coordTag)) {
-                        other.localLabels.Add(coordTag);
+                    if (other != null && other.localLabels.Contains("I:")) {
+                        if (!other.localVariables.Contains(coordTag)) other.localVariables.Add(coordTag);
+                        if (transVelTag != null && !other.localVariables.Any(l => l.StartsWith("vf_trans_vel:", StringComparison.Ordinal))) {
+                            other.localVariables.Add(transVelTag);
+                        }
+                        if (xyTag != null && !other.localVariables.Any(l => l.StartsWith("vf_xy:", StringComparison.Ordinal))) {
+                            other.localVariables.Add(xyTag);
+                        }
                     }
                 }
             }
@@ -861,6 +1009,12 @@ namespace BoGLWeb {
                 if (srcSign != bodySign && !src.localLabels.Contains("vf_neg_source")) {
                     src.localLabels.Add("vf_neg_source");
                 }
+            }
+
+            // Strip transient vf_* labels from localLabels (preserving vf_neg_source) before Simplification_dir_Ruleset,
+            // since rules with containsAllLocalLabels=true (e.g. Simplification11Step1_dir) reject nodes with extra labels.
+            foreach (node n in g.nodes) {
+                n.localLabels.RemoveAll(l => l.StartsWith("vf_", StringComparison.Ordinal) && l != "vf_neg_source");
             }
         }
 
@@ -912,14 +1066,16 @@ namespace BoGLWeb {
         }
 
         private static int GetJunctionCoordSignV2(designGraph g, node bodyEnd) {
-            if (bodyEnd.localLabels.Contains("vf_coord_neg")
+            if (bodyEnd.localVariables.Contains("vf_coord_neg")
+                || bodyEnd.localLabels.Contains("vf_coord_neg")
                 || g.arcs.Any(a => (a.From == bodyEnd ? a.To : (a.To == bodyEnd ? a.From : null)) is node adj
-                    && adj.localLabels.Contains("I:") && adj.localLabels.Contains("vf_coord_neg"))) {
+                    && adj.localLabels.Contains("I:") && (adj.localVariables.Contains("vf_coord_neg") || adj.localLabels.Contains("vf_coord_neg")))) {
                 return -1;
             }
-            if (bodyEnd.localLabels.Contains("vf_coord_pos")
+            if (bodyEnd.localVariables.Contains("vf_coord_pos")
+                || bodyEnd.localLabels.Contains("vf_coord_pos")
                 || g.arcs.Any(a => (a.From == bodyEnd ? a.To : (a.To == bodyEnd ? a.From : null)) is node adj
-                    && adj.localLabels.Contains("I:") && adj.localLabels.Contains("vf_coord_pos"))) {
+                    && adj.localLabels.Contains("I:") && (adj.localVariables.Contains("vf_coord_pos") || adj.localLabels.Contains("vf_coord_pos")))) {
                 return 1;
             }
             return 0;
@@ -966,7 +1122,154 @@ namespace BoGLWeb {
                 (a.From, a.To) = (a.To, a.From);
             }
 
+            AlignPulleyLegDirectionsV2(g);
+            AlignSameVelocityBodyBridgesV2(g);
             StripVelocityMetadata(g, keepNegSource: true);
+        }
+
+        /// <summary>
+        /// Aligns Pulley branch spine bond directions (between the pulley hub, TF, and attached 0/1 leg junctions)
+        /// with the physical coordinate velocity directions (e.g. Down on a descending leg, Up on an ascending leg).
+        /// </summary>
+        private static void AlignPulleyLegDirectionsV2(designGraph g) {
+            foreach (node hub in g.nodes) {
+                if (!hub.localVariables.Contains("vf_pulley_hub")) continue;
+                var tfArcs = g.arcs.Where(a => a.localLabels.Contains("dir") && (a.From == hub || a.To == hub)).ToList();
+                foreach (arc hubTfArc in tfArcs) {
+                    node? tf = hubTfArc.From == hub ? hubTfArc.To : hubTfArc.From;
+                    if (tf == null || !tf.localLabels.Contains("TF")) continue;
+                    arc? tfPortArc = g.arcs.FirstOrDefault(a => a.localLabels.Contains("dir") && a != hubTfArc && (a.From == tf || a.To == tf));
+                    if (tfPortArc == null) continue;
+                    node? port = tfPortArc.From == tf ? tfPortArc.To : tfPortArc.From;
+                    if (port == null) continue;
+
+                    bool isNeg = port.localVariables.Contains("vf_coord_neg");
+                    bool isPos = port.localVariables.Contains("vf_coord_pos");
+                    if (!isNeg && !isPos) continue;
+
+                    // Desired flow relative to hub: descending (neg) leg flows hub -> TF -> port -> leg;
+                    // ascending (pos) leg flows leg -> port -> TF -> hub.
+                    bool currentlyHubToTf = hubTfArc.From == hub;
+                    bool wantHubToTf = isNeg;
+                    if (currentlyHubToTf == wantHubToTf) continue;
+
+                    // Walk spine dir arcs on this leg (excluding 1-port leaves I:, C:, R:, Se, Sf) and reverse them
+                    var legVisited = new HashSet<node> { hub };
+                    var legQueue = new Queue<node>();
+                    legQueue.Enqueue(tf);
+                    legVisited.Add(tf);
+                    var toFlip = new HashSet<arc> { hubTfArc };
+                    while (legQueue.Count > 0) {
+                        node cur = legQueue.Dequeue();
+                        foreach (arc a in g.arcs) {
+                            if (!a.localLabels.Contains("dir")) continue;
+                            node? next = a.From == cur ? a.To : (a.To == cur ? a.From : null);
+                            if (next == null || legVisited.Contains(next)) continue;
+                            if (next.localLabels.Any(l => l is "I:" or "C:" or "R:" or "Se" or "Sf")) continue;
+                            toFlip.Add(a);
+                            legVisited.Add(next);
+                            legQueue.Enqueue(next);
+                        }
+                    }
+                    foreach (arc a in toFlip) {
+                        (a.From, a.To) = (a.To, a.From);
+                    }
+                }
+            }
+        }
+
+        private static bool TryGetBodyScreenVectorAndPosV2(designGraph g, node bodyEnd, out int vx, out int vy, out double px, out double py) {
+            vx = 0; vy = 0; px = 0; py = 0;
+            bool isBody = bodyEnd.localLabels.Contains("I:")
+                || g.arcs.Any(a => (a.From == bodyEnd ? a.To : (a.To == bodyEnd ? a.From : null)) is node adj
+                    && adj.localLabels.Contains("I:"));
+            if (!isBody) return false;
+
+            IEnumerable<string> CandidateVars() {
+                foreach (string l in bodyEnd.localVariables) yield return l;
+                foreach (arc a in g.arcs) {
+                    node? adj = a.From == bodyEnd ? a.To : (a.To == bodyEnd ? a.From : null);
+                    if (adj != null && adj.localLabels.Contains("I:")) {
+                        foreach (string l in adj.localVariables) yield return l;
+                    }
+                }
+            }
+
+            int velId = 0;
+            double x = 0, y = 0;
+            bool hasXy = false;
+            foreach (string l in CandidateVars()) {
+                if (velId == 0 && l.StartsWith("vf_trans_vel:", StringComparison.Ordinal)
+                    && int.TryParse(l["vf_trans_vel:".Length..], out int parsedVel)) {
+                    velId = parsedVel;
+                } else if (!hasXy && l.StartsWith("vf_xy:", StringComparison.Ordinal)) {
+                    string[] parts = l["vf_xy:".Length..].Split(',');
+                    if (parts.Length == 2
+                        && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)
+                        && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) {
+                        hasXy = true;
+                    }
+                }
+            }
+            if (!hasXy || velId == 0) return false;
+            (vx, vy) = velId switch {
+                2 or 5 => (1, 0),
+                1 or 6 => (-1, 0),
+                3 or 8 => (0, -1),
+                4 or 7 => (0, 1),
+                _ => (0, 0)
+            };
+            px = x;
+            py = y;
+            return vx != 0 || vy != 0;
+        }
+
+        /// <summary>
+        /// Aligns passive 1-0-1 bridges between inertial bodies sharing the same velocity arrow direction
+        /// so both Simplified and Causal bond graphs point along the indicated body velocity.
+        /// </summary>
+        private static void AlignSameVelocityBodyBridgesV2(designGraph g) {
+            foreach (node j0 in g.nodes) {
+                if (!j0.localLabels.Contains("0")) {
+                    continue;
+                }
+                List<(node Node, int Vx, int Vy, double X, double Y)> bodyCandidates = new();
+                foreach (node? n in g.arcs
+                    .Select(a => a.From == j0 ? a.To : (a.To == j0 ? a.From : null))
+                    .Where(n => n != null && (n.localLabels.Contains("1") || n.localLabels.Contains("I:")))
+                    .Distinct()) {
+                    if (n != null && TryGetBodyScreenVectorAndPosV2(g, n, out int vx, out int vy, out double x, out double y)) {
+                        bodyCandidates.Add((n, vx, vy, x, y));
+                    }
+                }
+                if (bodyCandidates.Count != 2) {
+                    continue;
+                }
+
+                var (b1, vx1, vy1, x1, y1) = bodyCandidates[0];
+                var (b2, vx2, vy2, x2, y2) = bodyCandidates[1];
+                if (vx1 != vx2 || vy1 != vy2) {
+                    continue;
+                }
+
+                double paraDiff = (x2 - x1) * vx1 + (y2 - y1) * vy1;
+                double perpDiff = (x2 - x1) * (-vy1) + (y2 - y1) * vx1;
+                if (Math.Abs(paraDiff) < 20.0 || Math.Abs(paraDiff) < Math.Abs(perpDiff)) {
+                    continue;
+                }
+
+                node upstream = paraDiff > 0 ? b1 : b2;
+                node downstream = paraDiff > 0 ? b2 : b1;
+                foreach (arc a in g.arcs) {
+                    if (!a.localLabels.Contains("dir")) continue;
+                    if (ReferenceEquals(a.From, j0) && ReferenceEquals(a.To, upstream)) {
+                        (a.From, a.To) = (a.To, a.From);
+                    } else if (ReferenceEquals(a.From, downstream) && ReferenceEquals(a.To, j0)) {
+                        (a.From, a.To) = (a.To, a.From);
+                    }
+                }
+            }
+            g.internallyConnectGraph();
         }
 
         /// <summary>
@@ -1003,8 +1306,14 @@ namespace BoGLWeb {
                 .ToList();
             List<grammarRule> setDerivativeRules = rsDeriv.rules.ToList();
 
+            List<grammarRule> fixedCausalityRules = rsFixed.rules
+                .Where(r => !r.name.StartsWith("Causality_SetIntegral_I_AroundTF", StringComparison.OrdinalIgnoreCase)
+                         && !r.name.StartsWith("Label_IElements_AroundTF", StringComparison.OrdinalIgnoreCase)
+                         && !r.name.StartsWith("Causality_Two_IElements_1Junc", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
             designGraph root = this.systemGraph.copy();
-            ApplyRulesListExhaustively(root, rsFixed.rules);
+            ApplyRulesListExhaustively(root, fixedCausalityRules);
             // Clear TFEnd after rsFixed so unassigned I: elements adjacent to 2-port TF/1 junctions remain eligible for Causality_SetIntegral_I
             foreach (node n in root.nodes) {
                 n.localLabels.Remove("TFEnd");

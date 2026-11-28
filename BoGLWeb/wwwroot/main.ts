@@ -41,7 +41,14 @@ var submenuMap = {
 async function loadSystemDiagram(text: string) {
     let systemDiagramText = await DotNet.invokeMethodAsync("BoGLWeb", "openSystemDiagram", text);
     if (systemDiagramText != null) {
-        getBackendManager().loadSystemDiagram(systemDiagramText);
+        const mgr = getBackendManager();
+        if (mgr.hasExistingWork()) {
+            await DotNet.invokeMethodAsync("BoGLWeb", "RequestClearBeforeLoadJson", systemDiagramText);
+        } else {
+            mgr.clearBondGraphs();
+            await DotNet.invokeMethodAsync("BoGLWeb", "ResetBondGraphStateFromJS");
+            mgr.loadSystemDiagram(systemDiagramText as string);
+        }
     }
 }
 

@@ -5,10 +5,10 @@ namespace BoGLWeb.PlaywrightTests {
     [TestFixture]
     [Explicit("Requires local BoGLWeb server running on http://localhost:5006")]
     public class VisualStepScreenshotTests {
-        private const string BaseUrl = "http://localhost:5006";
-        private static readonly string OutDir = Path.Combine(
-            @"C:\Users\p_a_d\.gemini\antigravity\brain\ec83403d-fae2-49af-8f4b-f2a15d540709",
-            "visual_test_screenshots");
+        private static readonly string BaseUrl = Environment.GetEnvironmentVariable("BOGL_BASE_URL") ?? "http://localhost:5006";
+        private static readonly string OutDir = Environment.GetEnvironmentVariable("BOGL_SCREENSHOT_DIR") ?? Path.Combine(
+            @"C:\Users\p_a_d\.gemini\antigravity\brain\4bd9b643-5569-4d49-aed5-c0427c84748a",
+            "verification_screenshots");
 
         private static string FindExamplesDir() {
             string[] candidates = {
@@ -96,7 +96,7 @@ namespace BoGLWeb.PlaywrightTests {
 
         private static async Task LoadGenerateAndOpenEquationsAsync(IPage page, string boglPath) {
             // Ensure we're on the System tab
-            await page.Locator(".ant-tabs-tab:has-text('System')").ClickAsync();
+            await page.Locator(".ant-tabs-tab:has-text('System')").First.ClickAsync();
             await page.WaitForTimeoutAsync(200);
 
             // Open File menu once to ensure #fileUpload listener is initialized, then set file
@@ -163,9 +163,9 @@ namespace BoGLWeb.PlaywrightTests {
             });
             var page = await context.NewPageAsync();
             List<string> errors = new();
-            page.PageError += (_, err) => errors.Add($"[PageError] {err}");
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
             page.Console += (_, msg) => {
-                if (msg.Type == "error") errors.Add($"[ConsoleError] {msg.Text}");
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
             };
 
             await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -251,9 +251,9 @@ namespace BoGLWeb.PlaywrightTests {
             });
             var page = await context.NewPageAsync();
             List<string> errors = new();
-            page.PageError += (_, err) => errors.Add($"[PageError] {err}");
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
             page.Console += (_, msg) => {
-                if (msg.Type == "error") errors.Add($"[ConsoleError] {msg.Text}");
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
             };
 
             await page.GotoAsync($"{BaseUrl}/rulerulesettest", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -289,9 +289,9 @@ namespace BoGLWeb.PlaywrightTests {
             });
             var page = await context.NewPageAsync();
             List<string> errors = new();
-            page.PageError += (_, err) => errors.Add($"[PageError] {err}");
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
             page.Console += (_, msg) => {
-                if (msg.Type == "error") errors.Add($"[ConsoleError] {msg.Text}");
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
             };
 
             await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -399,6 +399,218 @@ namespace BoGLWeb.PlaywrightTests {
         }
 
         [Test]
+        public async Task VerifyExampleVelocityEditBeforeExecutionSaveAndUrlInLiveEdge() {
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+                ExecutablePath = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                Headless = true
+            });
+
+            var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+                ViewportSize = new ViewportSize { Width = 1440, Height = 900 }
+            });
+            var page = await context.NewPageAsync();
+            List<string> errors = new();
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
+            page.Console += (_, msg) => {
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
+            };
+
+            await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+            await page.WaitForFunctionAsync("() => !document.getElementById('generateButton')?.disabled", null,
+                new PageWaitForFunctionOptions { Timeout = 90000 });
+
+            // Hook browser downloads so we can inspect saved .bogl content without OS picker dialogs
+            await page.EvaluateAsync(@"() => {
+                try { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }); } catch {}
+                window.__capturedDownloads = [];
+                const origCreateObjUrl = window.URL.createObjectURL.bind(window.URL);
+                const origClick = HTMLAnchorElement.prototype.click;
+                window.__lastCreatedBlob = null;
+                window.URL.createObjectURL = function(blob) {
+                    if (blob instanceof Blob) {
+                        window.__lastCreatedBlob = blob;
+                    }
+                    return origCreateObjUrl(blob);
+                };
+                HTMLAnchorElement.prototype.click = function() {
+                    if (this.download && window.__lastCreatedBlob) {
+                        const b = window.__lastCreatedBlob;
+                        const name = this.download;
+                        window.__lastCreatedBlob = null;
+                        b.text().then(text => window.__capturedDownloads.push({ name, text }));
+                        return;
+                    }
+                    return origClick.apply(this, arguments);
+                };
+            }");
+
+            // 1. Load Quarter Car Model (masses have horizontal velocity 2; road velocity input has velocity 0)
+            await page.WaitForTimeoutAsync(250);
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                const match = items.find(el => el.textContent && el.textContent.trim() === 'Quarter Car Model');
+                if (!match) throw new Error('Quarter Car Model menu item not found');
+                match.click();
+            }");
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 6", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+
+            // Verify each element has at most 1 velocity arrow in DOM (no duplicate stacked arrows across canvas)
+            int maxArrowsPerElem = await page.EvaluateAsync<int>(@"() => {
+                return Math.max(...Array.from(document.querySelectorAll('#systemDiagram .boglElem')).map(g => g.querySelectorAll('.velocityArrow').length));
+            }");
+            Assert.That(maxArrowsPerElem, Is.EqualTo(1), "Each element should render at most 1 velocityArrow text node");
+
+            // 2. Select Mass 0, Mass 1, and Velocity Input 5 on canvas and change velocity from horizontal (2) / unset (0) to vertical up (3) via UI button
+            int[] idsToUpdate = { 0, 1, 5 };
+            foreach (int id in idsToUpdate) {
+                await page.EvaluateAsync(@"(targetId) => {
+                    const sd = window.systemDiagram;
+                    const el = sd.elements.find(e => e.id === targetId);
+                    if (!el) throw new Error('Missing element id ' + targetId);
+                    sd.setSelection([el], []);
+                    sd.updateGraph();
+                    sd.updateMenus();
+                }", id);
+                await page.Locator("#velocities button:has-text('⮥')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible });
+                await page.WaitForFunctionAsync("() => { const b = Array.from(document.querySelectorAll('#velocities button')).find(x => x.textContent && x.textContent.includes('⮥')); return b && !b.disabled; }", null,
+                    new PageWaitForFunctionOptions { Timeout = 5000 });
+                await page.Locator("#velocities button:has-text('⮥')").ClickAsync();
+                await page.WaitForFunctionAsync(@"(targetId) => {
+                    const el = window.systemDiagram.elements.find(e => e.id === targetId);
+                    return el && el.velocity === 3;
+                }", id, new PageWaitForFunctionOptions { Timeout = 5000 });
+            }
+
+            // Confirm DOM velocity badges updated to velocity_3_element (and 0 stale velocity_2_element remain)
+            int vel3Arrows = await page.Locator("#systemDiagram .velocity_3_element").CountAsync();
+            int staleVel2Arrows = await page.Locator("#systemDiagram .velocity_2_element").CountAsync();
+            Assert.That(vel3Arrows, Is.EqualTo(3), "All 3 edited elements should render vertical upward velocity_3_element");
+            Assert.That(staleVel2Arrows, Is.EqualTo(0), "Old horizontal velocity_2_element should be replaced cleanly");
+            string hint = (await page.Locator("#velocitySignHint").InnerTextAsync()).Trim();
+            Assert.That(hint, Does.Contain("Up (+y)"));
+            string btnCls = (await page.Locator("#velocities button:has-text('⮥')").GetAttributeAsync("class")) ?? "";
+            Assert.That(btnCls, Does.Contain("selectedVelocity"));
+
+            // 3. Generate before saving to verify updated velocities drive Bond Graph direction and equations
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled')", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+            string dirJson = await page.EvaluateAsync<string>(@"() => JSON.stringify(window.simpBG.bonds.map(b => ({
+                s: b.source.label, t: b.target.label
+            })))");
+            // Source of flow v4 connects into 1-junction and 1 -> C/I/0 bonds follow upward positive convention
+            Assert.That(dirJson, Does.Contain("\"s\":\"Sf:v\""));
+
+            // 4. Verify Save (.bogl) persists changed vertical VELOCITY 3 and removes old VELOCITY 2
+            await page.Locator(".ant-tabs-tab-btn:has-text('System')").ClickAsync();
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Save').click();
+            }");
+            await page.WaitForFunctionAsync("() => window.__capturedDownloads.some(d => d.name.endsWith('.bogl'))", null,
+                new PageWaitForFunctionOptions { Timeout = 10000 });
+            string savedBogl = await page.EvaluateAsync<string>("() => window.__capturedDownloads.find(d => d.name.endsWith('.bogl')).text");
+            Assert.That(savedBogl, Does.Contain("VELOCITY 3"));
+            Assert.That(savedBogl, Does.Not.Contain("VELOCITY 2"));
+
+            // 5. Verify Generate URL preserves changed vertical velocities across reload
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Generate URL').click();
+            }");
+            var urlInput = page.Locator("#shareUrlInput");
+            await urlInput.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 10000 });
+            string sharedUrl = await urlInput.InputValueAsync();
+            await page.Locator(".ant-modal-wrap:visible button:has-text('Close')").ClickAsync();
+
+            var page2 = await context.NewPageAsync();
+            page2.PageError += (_, err) => errors.Add($"[Page2Error] {err}");
+            await page2.GotoAsync(sharedUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+            await page2.WaitForFunctionAsync("() => !document.getElementById('generateButton')?.disabled", null,
+                new PageWaitForFunctionOptions { Timeout = 90000 });
+            await page2.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 6", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            int reloadedVel3 = await page2.Locator("#systemDiagram .velocity_3_element").CountAsync();
+            Assert.That(reloadedVel3, Is.EqualTo(3), "Shared URL should restore all 3 edited vertical velocities");
+            await page2.CloseAsync();
+
+            // 6. Verify connections (bonds) do not allow velocity editing and do not render edge velocity arrows
+            await page.EvaluateAsync(@"() => {
+                window.__capturedDownloads = [];
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                const match = items.find(el => el.textContent && el.textContent.trim() === 'Basic Mass, Spring System with Directions');
+                if (!match) throw new Error('moving_masses menu item not found');
+                match.click();
+            }");
+            await ConfirmClearModalIfVisibleAsync(page);
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.bonds.length > 0", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            await page.EvaluateAsync(@"() => {
+                const sd = window.systemDiagram;
+                sd.setSelection([], [sd.bonds[0]]);
+                sd.updateGraph();
+                sd.updateMenus();
+            }");
+            await page.WaitForFunctionAsync("() => { const b = Array.from(document.querySelectorAll('#velocities button')).find(x => x.textContent && x.textContent.includes('⮢')); return b && b.disabled; }", null,
+                new PageWaitForFunctionOptions { Timeout = 5000 });
+            int edgeVelArrowCount = await page.Locator("#systemDiagram g:not(.boglElem) > g > .velocityArrow").CountAsync();
+            Assert.That(edgeVelArrowCount, Is.EqualTo(0), "Connections must not display velocity arrows");
+
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Save').click();
+            }");
+            await page.WaitForFunctionAsync("() => window.__capturedDownloads.some(d => d.name.endsWith('.bogl'))", null,
+                new PageWaitForFunctionOptions { Timeout = 10000 });
+            string savedEdgeBogl = await page.EvaluateAsync<string>("() => window.__capturedDownloads.find(d => d.name.endsWith('.bogl')).text");
+            Assert.That(savedEdgeBogl, Does.Contain("velocity 1"));
+
+            // 7. Verify Causal BG bond variable subscripts on Basic Two Mass System - 2 with horizontal velocities use single subscripts (no comma e.g. F_3,2)
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                const match = items.find(el => el.textContent && el.textContent.trim() === 'Basic Two Mass System - 2');
+                if (!match) throw new Error('Basic Two Mass System - 2 menu item not found');
+                match.click();
+            }");
+            await ConfirmClearModalIfVisibleAsync(page);
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 7", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            await page.EvaluateAsync(@"() => {
+                for (const el of window.systemDiagram.elements) {
+                    if (el.type === 0 || el.type === 4) el.velocity = 2;
+                }
+                window.systemDiagram.updateGraph();
+            }");
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled')", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+            // Verify Simplified BG and Causal BG show matching directed bond pairs (including 1->0->1 rightward)
+            string simpDirectedPairs = await page.EvaluateAsync<string>(@"() => JSON.stringify(window.simpBG.bonds.filter(b => b.hasDirection).map(b => b.srcID + '->' + b.tarID).sort())");
+            string causalDirectedPairs = await page.EvaluateAsync<string>(@"() => JSON.stringify(window.causalBG.bonds.filter(b => b.hasDirection).map(b => b.srcID + '->' + b.tarID).sort())");
+            Assert.That(simpDirectedPairs, Is.EqualTo(causalDirectedPairs), "Simplified BG and Causal BG must display identical half-arrow directions");
+            bool spineFlowsRight = await page.EvaluateAsync<bool>(@"() => {
+                const bonds = window.causalBG.bonds;
+                const is1 = (lbl) => typeof lbl === 'string' && lbl.startsWith('1');
+                const is0 = (lbl) => typeof lbl === 'string' && lbl.startsWith('0');
+                const hasRight10 = bonds.some(b => is1(b.srclbl) && is0(b.tarlbl) && b.source.x < b.target.x);
+                const hasRight01 = bonds.some(b => is0(b.srclbl) && is1(b.tarlbl) && b.source.x < b.target.x);
+                const hasLeft = bonds.some(b => ((is1(b.srclbl) && is0(b.tarlbl)) || (is0(b.srclbl) && is1(b.tarlbl))) && b.source.x > b.target.x);
+                return hasRight10 && hasRight01 && !hasLeft;
+            }");
+            Assert.That(spineFlowsRight, Is.True, "Causal BG 1->0->1 backbone bonds must flow rightward along velocity arrows");
+
+            await page.Locator(".ant-tabs-tab-btn:has-text('Causal BG')").ClickAsync();
+            await page.WaitForTimeoutAsync(200);
+            string[] causalSubscripts = await page.EvaluateAsync<string[]>(@"() => Array.from(document.querySelectorAll('#causalBG .bondGraphVariableSubscript')).map(t => (t.textContent || '').trim())");
+            Assert.That(causalSubscripts.Length, Is.GreaterThan(0));
+            Assert.That(causalSubscripts.Where(s => s.Contains(',')), Is.Empty, "Causal BG subscripts should be single IDs, got: " + string.Join(", ", causalSubscripts));
+
+            Assert.That(errors, Is.Empty, "Browser console/page errors: " + string.Join("; ", errors));
+        }
+
+        [Test]
         public async Task VerifyImageExportAndFileSaveOpenInLiveEdge() {
             string examplesDir = FindExamplesDir();
             using var playwright = await Playwright.CreateAsync();
@@ -412,9 +624,9 @@ namespace BoGLWeb.PlaywrightTests {
             });
             var page = await context.NewPageAsync();
             List<string> errors = new();
-            page.PageError += (_, err) => errors.Add($"[PageError] {err}");
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
             page.Console += (_, msg) => {
-                if (msg.Type == "error") errors.Add($"[ConsoleError] {msg.Text}");
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
             };
 
             await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
@@ -484,6 +696,7 @@ namespace BoGLWeb.PlaywrightTests {
 
             // 2. Load Hydraulic system, generate Bond Graph, verify System & Causal SVG exports + raster PNG blob + Save/Reopen .bogl
             await page.SetInputFilesAsync("#fileUpload", Path.Combine(examplesDir, "hyd_piston_cylinder_mass.bogl"));
+            await ConfirmClearModalIfVisibleAsync(page);
             await page.WaitForTimeoutAsync(300);
             await page.Locator("#generateButton").ClickAsync();
             await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled')", null,
@@ -526,6 +739,7 @@ namespace BoGLWeb.PlaywrightTests {
             try {
                 File.WriteAllText(tmpBogl, savedText);
                 await page.SetInputFilesAsync("#fileUpload", tmpBogl);
+                await ConfirmClearModalIfVisibleAsync(page);
                 await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length > 0", null,
                     new PageWaitForFunctionOptions { Timeout = 15000 });
             } finally {
@@ -553,9 +767,9 @@ namespace BoGLWeb.PlaywrightTests {
             });
             var page = await context.NewPageAsync();
             List<string> errors = new();
-            page.PageError += (_, err) => errors.Add($"[PageError] {err}");
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
             page.Console += (_, msg) => {
-                if (msg.Type == "error") errors.Add($"[ConsoleError] {msg.Text}");
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
             };
 
             async Task InstallDownloadCaptureAsync(IPage p) {
@@ -699,6 +913,431 @@ namespace BoGLWeb.PlaywrightTests {
                 exportCausalPngPath: null,
                 modalShotPath: Path.Combine(outDir, "05a_generate_url_modal_flipped_vf.png"),
                 restoredShotPath: Path.Combine(outDir, "05_url_restored_flipped_frame.png"));
+
+            Assert.That(errors, Is.Empty, "Browser console/page errors: " + string.Join("; ", errors));
+        }
+
+        private static async Task ConfirmClearModalIfVisibleAsync(IPage page) {
+            var okBtn = page.Locator(".ant-modal-wrap:visible .ant-btn-primary");
+            try {
+                await okBtn.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 1000 });
+                await okBtn.ClickAsync();
+                await page.WaitForTimeoutAsync(200);
+            } catch (TimeoutException) { }
+        }
+
+        [Test]
+        public async Task VerifyModifierArrowsLayoutAndClearConfirmationInLiveEdge() {
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+                ExecutablePath = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                Headless = true
+            });
+
+            var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+                ViewportSize = new ViewportSize { Width = 1440, Height = 900 }
+            });
+            var page = await context.NewPageAsync();
+            List<string> errors = new();
+            page.PageError += (_, err) => { errors.Add($"[PageError] {err}"); TestContext.WriteLine($"[PageError] {err}"); };
+            page.Console += (_, msg) => {
+                if (msg.Type == "error") { errors.Add($"[ConsoleError] {msg.Text}"); TestContext.WriteLine($"[ConsoleError] {msg.Text}"); }
+            };
+
+            await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+            await page.WaitForFunctionAsync("() => !document.getElementById('generateButton')?.disabled", null,
+                new PageWaitForFunctionOptions { Timeout = 90000 });
+
+            // 1. Verify velocity arrows in #modifierMenu do not overlap Velocity Direction label or top/bottom <hr> separators
+            string layoutCheck = await page.EvaluateAsync<string>(@"() => {
+                const topHr = document.getElementById('velocitySectionTopHr').getBoundingClientRect();
+                const bottomHr = document.getElementById('velocitySectionBottomHr').getBoundingClientRect();
+                const label = document.getElementById('velocityDirectionLabel').getBoundingClientRect();
+                const clearBox = document.getElementById('clearVelocityWrapper').getBoundingClientRect();
+                const btns = Array.from(document.querySelectorAll('#velocities button:not(#clearVelocityWrapper button)'));
+                if (btns.length !== 8) return 'Expected 8 arrow buttons, found ' + btns.length;
+                for (let i = 0; i < btns.length; i++) {
+                    const r = btns[i].getBoundingClientRect();
+                    if (r.top < label.bottom - 1) return `Arrow ${i} top (${r.top}) overlaps label bottom (${label.bottom})`;
+                    if (r.top < topHr.bottom) return `Arrow ${i} top (${r.top}) overlaps topHr bottom (${topHr.bottom})`;
+                    if (r.bottom > bottomHr.top) return `Arrow ${i} bottom (${r.bottom}) overlaps bottomHr top (${bottomHr.top})`;
+                    const overlapsClear = !(r.right <= clearBox.left + 1 || r.left >= clearBox.right - 1 || r.bottom <= clearBox.top + 1 || r.top >= clearBox.bottom - 1);
+                    if (overlapsClear) return `Arrow ${i} overlaps Clear Velocity box`;
+                }
+                return 'OK';
+            }");
+            Assert.That(layoutCheck, Is.EqualTo("OK"));
+
+            string outDir = @"C:\Users\p_a_d\.gemini\antigravity\brain\4bd9b643-5569-4d49-aed5-c0427c84748a\verification_screenshots";
+            Directory.CreateDirectory(outDir);
+            await page.Locator("#modifierMenu").ScreenshotAsync(new LocatorScreenshotOptions {
+                Path = Path.Combine(outDir, "modifier_panel_fixed.png")
+            });
+
+            // 2. Load Basic Two Mass System - 2 on empty canvas -> NO confirmation modal; generate bond graphs
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Basic Two Mass System - 2').click();
+            }");
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 7", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            Assert.That(await page.Locator(".ant-modal-wrap:visible").CountAsync(), Is.EqualTo(0),
+                "Loading an example onto an empty canvas must not show a clear confirmation modal");
+
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled') && (window.causalBG?.elements?.length ?? 0) > 0", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+
+            // 3. Click Clear toolbar button (broom) -> Cancel keeps canvas & bond graphs, Clear clears both + shows notification
+            await page.Locator("#iconButtons button").Last.ClickAsync();
+            await page.Locator(".ant-modal-wrap:visible .ant-btn:has-text('Cancel')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+            await page.Locator(".ant-modal-wrap:visible .ant-btn:has-text('Cancel')").ClickAsync();
+            await page.WaitForTimeoutAsync(200);
+            Assert.That(await page.EvaluateAsync<int>("() => window.systemDiagram.elements.length"), Is.EqualTo(7));
+            Assert.That(await page.Locator(".tabsDisabled").CountAsync(), Is.EqualTo(0));
+
+            await page.Locator("#iconButtons button").Last.ClickAsync();
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary:has-text('Clear')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary:has-text('Clear')").ClickAsync();
+
+            await page.WaitForFunctionAsync(@"() =>
+                window.systemDiagram && window.systemDiagram.elements.length === 0
+                && document.querySelector('.tabsDisabled') !== null
+                && !(window.unsimpBG?.elements?.length > 0) && !(window.simpBG?.elements?.length > 0) && !(window.causalBG?.elements?.length > 0)", null,
+                new PageWaitForFunctionOptions { Timeout = 10000 });
+            await page.WaitForFunctionAsync("() => Array.from(document.querySelectorAll('.ant-message-notice')).some(n => (n.textContent || '').includes('cleared'))", null,
+                new PageWaitForFunctionOptions { Timeout = 5000 });
+
+            // 4. Load Basic Two Mass System - 2 (empty -> no modal), generate, then load Basic Two Mass System - 3 -> prompts to clear!
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Basic Two Mass System - 2').click();
+            }");
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 7", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled') && (window.causalBG?.elements?.length ?? 0) > 0", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Basic Two Mass System - 3').click();
+            }");
+            await page.Locator(".ant-modal-wrap:visible .ant-btn:has-text('Cancel')").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+            await page.Locator(".ant-modal-wrap:visible .ant-btn:has-text('Cancel')").ClickAsync();
+            await page.WaitForTimeoutAsync(200);
+            Assert.That(await page.EvaluateAsync<int>("() => window.systemDiagram.elements.length"), Is.EqualTo(7), "Canceling example load must preserve current canvas");
+
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'Basic Two Mass System - 3').click();
+            }");
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary").ClickAsync();
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 8 && document.querySelector('.tabsDisabled') !== null", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+
+            // 5. File -> New prompts to clear when existing system is present, then clears canvas and bond graphs
+            await page.EvaluateAsync(@"() => {
+                const items = Array.from(document.querySelectorAll('.ant-menu-item'));
+                items.find(el => el.textContent && el.textContent.trim() === 'New').click();
+            }");
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Visible, Timeout = 5000 });
+            await page.Locator(".ant-modal-wrap:visible .ant-btn-primary").ClickAsync();
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 0 && document.querySelector('.tabsDisabled') !== null", null,
+                new PageWaitForFunctionOptions { Timeout = 10000 });
+
+            Assert.That(errors, Is.Empty, "Browser console/page errors: " + string.Join("; ", errors));
+        }
+
+        [Test]
+        public async Task CaptureRequestedFixesScreenshots() {
+            Directory.CreateDirectory(OutDir);
+
+            using var playwright = await Playwright.CreateAsync();
+            await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions {
+                ExecutablePath = @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                Headless = true
+            });
+
+            var context = await browser.NewContextAsync(new BrowserNewContextOptions {
+                ViewportSize = new ViewportSize { Width = 1440, Height = 900 }
+            });
+            var page = await context.NewPageAsync();
+            var errors = new List<string>();
+            page.Console += (_, msg) => { if (msg.Type == "error") errors.Add($"[{msg.Type}] {msg.Text}"); };
+            page.PageError += (_, err) => errors.Add(err);
+
+            await page.GotoAsync(BaseUrl, new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
+            await page.WaitForFunctionAsync("() => !document.getElementById('generateButton')?.disabled", null,
+                new PageWaitForFunctionOptions { Timeout = 90000 });
+
+            // 1. Verify "Rack Pinion" combined option is not in palette and Pulley has no "Pulley (0)" text
+            bool hasRackPinion = await page.EvaluateAsync<bool>(@"() => {
+                return Array.from(document.querySelectorAll('#elementSelection img, #elementSelection button, #elementSelection span, #elementSelection div'))
+                    .some(el => (el.getAttribute('title') || el.getAttribute('alt') || el.textContent || '').trim() === 'Rack Pinion');
+            }");
+            Assert.That(hasRackPinion, Is.False, "Combined Rack Pinion element should be removed from palette");
+
+            // 2. Load Pulley system via openSystemDiagramFromText and generate Bond Graphs
+            string pulleyXml = @"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MR_Pulley_Grounded
+	x 0
+	y -200
+	modifiers {
+		VELOCITY 1
+		INERTIA
+		FRICTION
+	}
+}
+{
+	name System_MR_Belt
+	x -150
+	y -80
+	modifiers {
+		STIFFNESS
+		DAMPING
+	}
+}
+{
+	name System_MT_Mass
+	x -150
+	y 60
+	modifiers {
+		VELOCITY 7
+	}
+}
+{
+	name System_MT_Force_Input
+	x -150
+	y 200
+	modifiers {
+		VELOCITY 7
+	}
+}
+{
+	name System_MR_Belt
+	x 150
+	y -80
+	modifiers {
+		STIFFNESS
+		DAMPING
+	}
+}
+{
+	name System_MT_Mass
+	x 150
+	y 60
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 150
+	y 200
+	modifiers {
+	}
+}
+{
+	name System_MT_Ground
+	x 150
+	y 340
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+	leverArm -r
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 0
+	element2 4
+	leverArm r
+}
+{
+	element1 4
+	element2 5
+}
+{
+	element1 5
+	element2 6
+}
+{
+	element1 6
+	element2 7
+}
+";
+            string pulleyJson = SystemDiagram.generateSystemDiagramFromXML(pulleyXml).convertToJson();
+            await page.EvaluateAsync("(json) => window.backendManager.getBackendManager().loadSystemDiagram(json)", pulleyJson);
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 8", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled') && (window.causalBG?.elements?.length ?? 0) > 0", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+
+            // Check no "Pulley (0)" or "Lever (0)" text on system diagram
+            bool hasPulleyZeroText = await page.EvaluateAsync<bool>(@"() => {
+                return Array.from(document.querySelectorAll('#systemDiagram text'))
+                    .some(t => (t.textContent || '').includes('Pulley (0)') || (t.textContent || '').includes('Lever (0)'));
+            }");
+            Assert.That(hasPulleyZeroText, Is.False, "Pulley/Lever icons must not have (0) text");
+
+            await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(OutDir, "pulley_system_diagram.png") });
+
+            // Export SVG string and verify it matches screen styles (#333 link, 25px velocityArrow)
+            string exportedSvg = await page.EvaluateAsync<string>("() => window.backendManager.getBackendManager().buildExportSvgString('1')");
+            Assert.That(exportedSvg, Does.Contain("font-size: 25px"));
+            Assert.That(exportedSvg, Does.Not.Contain("Pulley (0)"));
+
+            // Simplified BG tab
+            await page.Locator(".ant-tabs-tab:has-text('Simplified BG')").First.ClickAsync();
+            await page.WaitForTimeoutAsync(400);
+            await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(OutDir, "pulley_simplified_bg.png") });
+
+            // Causal BG tab
+            await page.Locator(".ant-tabs-tab:has-text('Causal BG')").First.ClickAsync();
+            await page.WaitForTimeoutAsync(400);
+            await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(OutDir, "pulley_causal_bg.png") });
+
+            // 3. Load Rack & Pinion (compliant shaft) and capture Causal BG + options
+            string rackPinionStiffXml = @"[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MR_Gear
+	x 0
+	y -150
+	modifiers {
+		VELOCITY 1
+		INERTIA
+	}
+}
+{
+	name System_MR_Shaft
+	x 150
+	y -150
+	modifiers {
+		STIFFNESS
+	}
+}
+{
+	name System_MR_Flywheel
+	x 300
+	y -150
+	modifiers {
+		VELOCITY 1
+		INERTIA
+	}
+}
+{
+	name System_MR_Torque_Input
+	x 450
+	y -150
+	modifiers {
+		VELOCITY 1
+	}
+}
+{
+	name System_MR_Rack
+	x -60
+	y 50
+	modifiers {
+		VELOCITY 7
+		MASS
+	}
+}
+{
+	name System_MT_Spring
+	x -160
+	y 220
+	modifiers {
+	}
+}
+{
+	name System_MT_Damper
+	x 40
+	y 220
+	modifiers {
+	}
+}
+{
+	name System_MT_Ground
+	x -60
+	y 360
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 0
+	element2 4
+}
+{
+	element1 4
+	element2 5
+}
+{
+	element1 4
+	element2 6
+}
+{
+	element1 5
+	element2 7
+}
+{
+	element1 6
+	element2 7
+}
+";
+            await page.Locator(".ant-tabs-tab:has-text('System')").First.ClickAsync();
+            await page.WaitForTimeoutAsync(200);
+            string rackJson = SystemDiagram.generateSystemDiagramFromXML(rackPinionStiffXml).convertToJson();
+            await page.EvaluateAsync(@"(json) => {
+                window.backendManager.getBackendManager().clear();
+                window.backendManager.getBackendManager().loadSystemDiagram(json);
+            }", rackJson);
+            await page.WaitForFunctionAsync("() => window.systemDiagram && window.systemDiagram.elements.length === 8", null,
+                new PageWaitForFunctionOptions { Timeout = 15000 });
+            await page.Locator("#generateButton").ClickAsync();
+            await page.WaitForFunctionAsync("() => !document.querySelector('.tabsDisabled') && (window.causalBG?.elements?.length ?? 0) > 0", null,
+                new PageWaitForFunctionOptions { Timeout = 60000 });
+            await page.Locator(".ant-tabs-tab:has-text('Causal BG')").First.ClickAsync();
+            await page.WaitForTimeoutAsync(400);
+            await page.ScreenshotAsync(new PageScreenshotOptions { Path = Path.Combine(OutDir, "rack_pinion_stiff_causal_bg.png") });
 
             Assert.That(errors, Is.Empty, "Browser console/page errors: " + string.Join("; ", errors));
         }
