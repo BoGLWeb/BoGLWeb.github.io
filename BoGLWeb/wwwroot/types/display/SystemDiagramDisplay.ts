@@ -555,11 +555,14 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
     }
 
     private drawBondLabels(parent: BGBondSelection, bond: GraphBond) {
-        const angle = Math.atan2(bond.target.y - bond.source.y, bond.target.x - bond.source.x);
+        const angle = Math.atan2(bond.source.y - bond.target.y, bond.source.x - bond.target.x);
+        const normAngle = (angle + (2 * Math.PI)) % (2 * Math.PI);
+        const isEffortLabel1 = normAngle > (Math.PI / 4) && normAngle < (5 * Math.PI / 4);
+
         for (const kind of ["effort", "flow"] as const) {
-            const side = kind === "effort" ? -1 : 1;
-            const nx = -Math.sin(angle) * side;
-            const ny = Math.cos(angle) * side;
+            const isLabel1 = (kind === "effort") === isEffortLabel1;
+            const nx = (isLabel1 ? -1 : 1) * Math.sin(angle);
+            const ny = (isLabel1 ? 1 : -1) * Math.cos(angle);
             const x = (bond.source.x + bond.target.x) / 2 + nx * 18;
             const y = (bond.source.y + bond.target.y) / 2 + ny * 18;
             const group = parent.append("g").classed("sketchBondLabel", true)
