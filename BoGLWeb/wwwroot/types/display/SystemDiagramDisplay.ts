@@ -1,4 +1,4 @@
-﻿import { ZoomEvent } from "../../type_libraries/d3";
+import { ZoomEvent } from "../../type_libraries/d3";
 import { BGBondSelection, GraphElementSelection, SVGSelection } from "../../type_libraries/d3-selection";
 import { GraphBond } from "../bonds/GraphBond";
 import { ElementNamespace } from "../elements/ElementNamespace";
@@ -35,6 +35,16 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
     selectedElements: SystemDiagramElement[] = [];
     copiedElements: SystemDiagramElement[] = [];
     copiedEdges: GraphBond[] = [];
+    draggingLeverBond: GraphBond | null = null;
+    pendingLeverOffset: number | null = null;
+
+    static readonly LEVER_TYPE = 12;
+    static readonly PULLEY_TYPE = 29;
+    static readonly LEVER_MAX_OFFSET = 70;
+    static readonly PULLEY_MAX_OFFSET = 44;
+    static readonly LEVER_PIVOT_SNAP = 8;
+    static readonly ROTATIONAL_TYPES = new Set([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 29]);
+
     ctrlPressed: boolean = false;
     elements: SystemDiagramElement[];
 
@@ -59,12 +69,19 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         return ([] as (SystemDiagramElement | GraphBond)[]).concat(this.selectedElements).concat(this.selectedBonds);
     }
 
-    // moves a green circle or red X around the perimeter of the element being hovered over
+    // moves a green circle or red X around the perimeter of the element (or along the Lever/Pulley bar)
     moveIndicator(e: SystemDiagramElement) {
         d3.event.stopPropagation();
         let coordinates = d3.mouse(<Event>d3.event.currentTarget);
         let x = coordinates[0];
         let y = coordinates[1];
+        if (this.isLever(e)) {
+            let maxOff = this.getMaxPortOffset(e);
+            let lx = Math.max(-maxOff, Math.min(maxOff, x));
+            this.edgeCircle.attr("cx", e.x + lx).attr("cy", e.y);
+            this.rejectX.attr("transform", "translate(" + (e.x + lx) + "," + e.y + ") rotate(45)");
+            return;
+        }
         let theta = (Math.atan2(x, y) + (3 * Math.PI / 2)) % (2 * Math.PI);
         let fourth = 1 / 4 * Math.PI;
         let s = 30;
@@ -89,8 +106,16 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         if (sourceNode == null) {
             // hide edge if there is no source
             this.dragBond.classed("hidden", true);
+            this.pendingLeverOffset = null;
         } else {
-            this.dragBond.attr("d", "M" + sourceNode.x + "," + sourceNode.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
+            let sx = sourceNode.x;
+            if (this.isLever(sourceNode)) {
+                let maxOff = this.getMaxPortOffset(sourceNode);
+                let mx = d3.mouse(this.svgG.node())[0];
+                this.pendingLeverOffset = Math.max(-maxOff, Math.min(maxOff, mx - sourceNode.x));
+                sx += this.pendingLeverOffset;
+            }
+            this.dragBond.attr("d", "M" + sx + "," + sourceNode.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
             this.dragBond.classed("hidden", false);
         }
     }
@@ -124,10 +149,11 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
         // creates the invisible outer boundary that shows the edge indicator when hovered over
         let edgeHover = group.append("rect");
-        edgeHover.attr("width", "80px")
-            .attr("height", "80px")
-            .attr("x", "-40px")
-            .attr("y", "-40px")
+        edgeHover
+            .attr("width", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "180px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "128px" : "80px"))
+            .attr("height", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "64px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "76px" : "80px"))
+            .attr("x", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-90px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-64px" : "-40px"))
+            .attr("y", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-32px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-38px" : "-40px"))
             .classed("edgeHover", true)
             .on("mousemove", function (e) {
                 graph.moveSelectionRect();
@@ -152,13 +178,13 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         // creates the outline of the element
         let box = hoverBox.append("rect");
         box.classed("outline", true)
-            .attr("width", "60px")
-            .attr("height", "60px")
-            .attr("x", "-30px")
-            .attr("y", "-30px");
+            .attr("width", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "160px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "108px" : "60px"))
+            .attr("height", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "44px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "62px" : "60px"))
+            .attr("x", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-80px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-54px" : "-30px"))
+            .attr("y", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-22px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-31px" : "-30px"));
 
-        // adds the image representing the element
-        let image = hoverBox.append("image");
+        // adds the image representing non-lever/non-pulley elements
+        let image = hoverBox.filter((d: SystemDiagramElement) => !this.isLever(d)).append("image");
         image.attr("href", function (d) { return "/images/elements/" + ElementNamespace.elementTypes[(<SystemDiagramElement>d).type].image + ".svg"; })
             .classed("hoverImg", true)
             .attr("x", "-25px")
@@ -167,23 +193,82 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             .attr("height", "50px")
             .attr("width", "50px");
 
+        // adds wide multi-port visual Lever beam + fulcrum triangle for Lever elements
+        let leverG = hoverBox.filter((d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE).append("g")
+            .classed("leverBeamGraphic", true);
+        leverG.append("line")
+            .attr("x1", -SystemDiagramDisplay.LEVER_MAX_OFFSET)
+            .attr("y1", 0)
+            .attr("x2", SystemDiagramDisplay.LEVER_MAX_OFFSET)
+            .attr("y2", 0)
+            .attr("stroke", "#0f172a")
+            .attr("stroke-width", "3.5")
+            .attr("stroke-linecap", "round");
+        leverG.append("polygon")
+            .attr("points", "0,2 -8,15 8,15")
+            .attr("fill", "#0f172a");
+        let leverHit = leverG.append("rect")
+            .attr("x", "-74px")
+            .attr("y", "-17px")
+            .attr("width", "148px")
+            .attr("height", "34px")
+            .attr("fill", "transparent");
+
+        // adds multi-port visual Grounded Pulley sheave wheel + tangent bar + axle fulcrum
+        let pulleyG = hoverBox.filter((d: SystemDiagramElement) => d.type === SystemDiagramDisplay.PULLEY_TYPE).append("g")
+            .classed("pulleyWheelGraphic", true);
+        pulleyG.append("line")
+            .attr("x1", -SystemDiagramDisplay.PULLEY_MAX_OFFSET)
+            .attr("y1", 0)
+            .attr("x2", SystemDiagramDisplay.PULLEY_MAX_OFFSET)
+            .attr("y2", 0)
+            .attr("stroke", "#64748b")
+            .attr("stroke-width", "2")
+            .attr("stroke-dasharray", "3,2");
+        pulleyG.append("circle")
+            .attr("cx", 0)
+            .attr("cy", 0)
+            .attr("r", 23)
+            .attr("fill", "#f8fafc")
+            .attr("stroke", "#0f172a")
+            .attr("stroke-width", "3");
+        pulleyG.append("circle")
+            .attr("cx", 0)
+            .attr("cy", 0)
+            .attr("r", 15)
+            .attr("fill", "none")
+            .attr("stroke", "#94a3b8")
+            .attr("stroke-width", "1.2");
+        pulleyG.append("polygon")
+            .attr("points", "0,2 -7,14 7,14")
+            .attr("fill", "#0f172a");
+        pulleyG.append("circle")
+            .attr("cx", 0)
+            .attr("cy", 0)
+            .attr("r", 2.5)
+            .attr("fill", "#0f172a");
+        let pulleyHit = pulleyG.append("rect")
+            .attr("x", "-48px")
+            .attr("y", "-25px")
+            .attr("width", "96px")
+            .attr("height", "50px")
+            .attr("fill", "transparent");
+
         // adds an asterisk that is visible when the element has a modifier applied
         let asterisk = newElements.append("text");
         asterisk
             .text("*")
-            .attr("x", "16")
-            .attr("y", "-13")
+            .attr("x", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "66" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "40" : "16"))
+            .attr("y", (d: SystemDiagramElement) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-8" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-15" : "-13"))
             .style("font-size", "30px")
             .style("display", e => {
                 return (e as SystemDiagramElement).modifiers.length > 0 ? "block" : "none";
             });
 
-        group.selectAll("text").html(null);
-
-        // adds velocity markers to elements
+        // adds velocity markers to elements (on this element's own <g>, never across all elements in group)
         group.each(function (d: SystemDiagramElement) {
             if (d.velocity != 0) {
-                let text = group.append("text");
+                let text = d3.select(this).append("text");
                 text.text((d: SystemDiagramElement) => graph.velocityMap[d.velocity])
                     .each(function (d: SystemDiagramElement) {
                         if (d.velocity != 0) {
@@ -211,8 +296,26 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             }
         });
 
-        // initializes mouse events for image
+        // initializes mouse events for inner element hitboxes (images & lever beam interior)
         image.on("mouseenter", function () {
+            graph.edgeCircle.style("display", "none");
+        })
+            .on("mouseup", function (d) {
+                graph.nodeMouseUp.call(graph, d);
+            })
+            .on("mouseleave", function (e) {
+                graph.setEdgeMarkerVisible.call(graph, e);
+            });
+        leverHit.on("mouseenter", function () {
+            graph.edgeCircle.style("display", "none");
+        })
+            .on("mouseup", function (d) {
+                graph.nodeMouseUp.call(graph, d);
+            })
+            .on("mouseleave", function (e) {
+                graph.setEdgeMarkerVisible.call(graph, e);
+            });
+        pulleyHit.on("mouseenter", function () {
             graph.edgeCircle.style("display", "none");
         })
             .on("mouseup", function (d) {
@@ -239,51 +342,130 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             .call(this.edgeDrag);
     }
 
+    // returns true if a graph element is a multi-port rotary beam/pulley (Lever = 12 or Grounded Pulley = 29)
+    isLever(el: GraphElement | null | undefined): boolean {
+        if (el == null) return false;
+        let t = (el as SystemDiagramElement).type;
+        return t === SystemDiagramDisplay.LEVER_TYPE || t === SystemDiagramDisplay.PULLEY_TYPE;
+    }
+
+    // max horizontal port offset in px for Lever (70) or Grounded Pulley (44)
+    getMaxPortOffset(el: GraphElement | null | undefined): number {
+        return (el as SystemDiagramElement | null | undefined)?.type === SystemDiagramDisplay.PULLEY_TYPE
+            ? SystemDiagramDisplay.PULLEY_MAX_OFFSET
+            : SystemDiagramDisplay.LEVER_MAX_OFFSET;
+    }
+
+    // computes clamped x-offset along a Lever bar or Pulley rim for a bond
+    getLeverOffsetForBond(bond: GraphBond, leverEl: GraphElement): number {
+        let maxOff = this.getMaxPortOffset(leverEl);
+        if (bond.leverOffset !== null && bond.leverOffset !== undefined && !isNaN(bond.leverOffset)) {
+            return Math.max(-maxOff, Math.min(maxOff, bond.leverOffset));
+        }
+        let other = bond.source.id === leverEl.id ? bond.target : bond.source;
+        if (SystemDiagramDisplay.ROTATIONAL_TYPES.has((other as SystemDiagramElement).type)) {
+            return 0;
+        }
+        return Math.max(-maxOff, Math.min(maxOff, other.x - leverEl.x));
+    }
+
+    // overrides BaseGraphDisplay so bonds attached to a Lever connect directly to their visual port on the beam
+    getBondEndpoints(d: GraphBond): [number, number, number, number] {
+        let sx = this.isLever(d.source) ? d.source.x + this.getLeverOffsetForBond(d, d.source) : d.source.x;
+        let sy = d.source.y;
+        let tx = this.isLever(d.target) ? d.target.x + this.getLeverOffsetForBond(d, d.target) : d.target.x;
+        let ty = d.target.y;
+
+        if (!this.isLever(d.source)) {
+            let off = this.getEdgePosition(d.source, { x: tx, y: ty } as GraphElement);
+            sx = d.source.x + off[0];
+            sy = d.source.y + off[1];
+        }
+        if (!this.isLever(d.target)) {
+            let off = this.getEdgePosition(d.target, { x: sx, y: sy } as GraphElement);
+            tx = d.target.x + off[0];
+            ty = d.target.y + off[1];
+        }
+        return [sx, sy, tx, ty];
+    }
+
     // completes extra path rendering for system diagram paths
     pathExtraRendering(paths: BGBondSelection, pathGroup: BGBondSelection) {
         let graph = this;
 
         paths.classed("hoverablePath", true);
 
-        // removes velocity arrows because they're not generated directly through d3 and are therefore not removed on update
-        // if we can find a way to do this through D3 this removal would no longer be needed, which would be cool, but haven't found that yet
-        this.svgG.selectAll("g:not(.boglElem) > g > .velocityArrow").remove()
+        // removes dynamic edge overlays because they are recreated cleanly on update
+        this.svgG.selectAll("g:not(.boglElem) > g > .velocityArrow").remove();
+        this.svgG.selectAll("g:not(.boglElem) > g > .leverBadgeGroup").remove();
+        this.svgG.selectAll("g:not(.boglElem) > g > .leverPortDot").remove();
         paths.each((e, i) => {
-            if (e.velocity != 0) {
-                let velocityClass = "";
-                let xOffset = 0;
-                let yOffset = 0;
-                let mult = Math.abs(Math.cos((Math.atan2(e.source.y - e.target.y, e.target.x - e.source.x) + Math.PI) % (2 * Math.PI)));
-                let v = e.velocity;
-                if (v == 2 || v == 3) {
-                    velocityClass = "topVelocity";
-                    yOffset = -7 * mult;
-                    xOffset = -3;
-                } else if (v == 4) {
-                    velocityClass = "rightVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = 0;
-                } else if (v == 5) {
-                    velocityClass = "rightVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = -3;
-                } else if (v == 6) {
-                    velocityClass = "bottomVelocityMath";
-                    yOffset = 7 * mult;
-                    xOffset = 3;
-                } else if (v == 7) {
-                    velocityClass = "bottomVelocity";
-                    yOffset = 7 * mult;
-                    xOffset = 0;
-                } else if (v == 1 || v == 8) {
-                    velocityClass = "leftVelocity";
-                    yOffset = -7 * mult;
-                    xOffset = 0;
+            let [x1, y1, x2, y2] = graph.getBondEndpoints(e);
+            let mx = (x1 + x2) / 2;
+            let my = (y1 + y2) / 2;
+            let parentG = d3.select(paths[0][i].parentNode);
+
+            if (graph.isLever(e.source) || graph.isLever(e.target)) {
+                let leverEl = graph.isLever(e.source) ? e.source : e.target;
+                let off = graph.getLeverOffsetForBond(e, leverEl);
+                let px = leverEl.x + off;
+                let py = leverEl.y;
+                let armStr = (e.leverArm ?? "").trim();
+                let isSelected = graph.selectedBonds.includes(e);
+                let isNeg = armStr.startsWith("-") || (armStr === "" && off < -SystemDiagramDisplay.LEVER_PIVOT_SNAP);
+                let isZero = armStr === "0" || (armStr === "" && Math.abs(off) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP);
+
+                if (armStr !== "") {
+                    let displayBadge = armStr === "0" ? "0" : (armStr.startsWith("-") ? armStr : "+" + armStr);
+                    let badgeY = my + (e.velocity != 0 ? -16 : 0);
+                    let badgeG = parentG.append("g")
+                        .classed("leverBadgeGroup", true)
+                        .attr("transform", "translate(" + mx + "," + badgeY + ")")
+                        .style("cursor", "pointer")
+                        .on("mousedown", function () {
+                            graph.pathMouseDown.call(graph, e);
+                        });
+                    let w = Math.max(28, displayBadge.length * 7 + 12);
+                    badgeG.append("rect")
+                        .classed("leverArmPill", true)
+                        .classed("leverArmPillSelected", isSelected)
+                        .classed("leverArmPillNeg", isNeg)
+                        .classed("leverArmPillZero", isZero)
+                        .attr("x", -w / 2)
+                        .attr("y", -9)
+                        .attr("width", w)
+                        .attr("height", 18)
+                        .attr("rx", 5);
+                    badgeG.append("text")
+                        .text(displayBadge)
+                        .attr("x", 0)
+                        .attr("y", 1)
+                        .attr("text-anchor", "middle")
+                        .style("font-size", "10.5px")
+                        .style("font-family", "monospace")
+                        .style("font-weight", "bold")
+                        .style("fill", "#0f172a")
+                        .style("pointer-events", "none");
                 }
 
-                d3.select(paths[0][i].parentNode).append("text").classed("velocityArrow " + velocityClass + " velocity_" + v + "_edge", true)
-                    .text(graph.velocityMap[e.velocity]).attr("x", (e.target.x - e.source.x) / 2 + e.source.x + xOffset).attr("y",
-                        (e.target.y - e.source.y) / 2 + e.source.y + yOffset);
+                parentG.append("circle")
+                    .classed("leverPortDot", true)
+                    .classed("leverPortSelected", isSelected)
+                    .attr("cx", px)
+                    .attr("cy", py)
+                    .attr("r", isSelected ? 7 : 5.5)
+                    .attr("fill", isZero ? "#475569" : (isNeg ? "#d97706" : "#2563eb"))
+                    .attr("stroke", "#ffffff")
+                    .attr("stroke-width", "1.6")
+                    .style("cursor", "ew-resize")
+                    .on("mousedown", function () {
+                        d3.event.stopPropagation();
+                        graph.justClickedEdge = true;
+                        graph.setSelection([], [e]);
+                        graph.draggingLeverBond = e;
+                        graph.updateGraph();
+                        graph.updateMenus();
+                    });
             }
         });
     }
@@ -317,18 +499,90 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             DotNet.invokeMethodAsync("BoGLWeb", "ClearCheckboxes");
             DotNet.invokeMethodAsync("BoGLWeb", "SetDisabled", []);
         }
+        this.updateLeverArmPanel();
     }
 
-    // updates the velocity menu
+    // syncs the Modifiers panel Lever Arm section with current Lever / Lever-bond selection
+    updateLeverArmPanel() {
+        let singleBond = (this.selectedBonds.length === 1 && this.selectedElements.length === 0) ? this.selectedBonds[0] : null;
+        let singleLever = (this.selectedElements.length === 1 && this.selectedBonds.length === 0 && this.isLever(this.selectedElements[0]))
+            ? this.selectedElements[0] : null;
+
+        let leverEl: SystemDiagramElement | null = null;
+        if (singleBond && (this.isLever(singleBond.source) || this.isLever(singleBond.target))) {
+            leverEl = (this.isLever(singleBond.source) ? singleBond.source : singleBond.target) as SystemDiagramElement;
+        } else if (singleLever) {
+            leverEl = singleLever;
+        }
+
+        if (!leverEl) {
+            DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({ visible: false }));
+            return;
+        }
+
+        let attached = this.bonds.filter(b => b.source.id === leverEl!.id || b.target.id === leverEl!.id);
+        let allArms = attached.map(b => {
+            let other = (b.source.id === leverEl!.id ? b.target : b.source) as SystemDiagramElement;
+            let otherName = ElementNamespace.elementTypes[other.type]?.name ?? ("Elem " + other.id);
+            return {
+                sourceId: b.source.id,
+                targetId: b.target.id,
+                label: otherName + " #" + other.id,
+                offsetPx: Math.round(this.getLeverOffsetForBond(b, leverEl!)),
+                armText: b.leverArm ?? ""
+            };
+        });
+
+        if (singleBond) {
+            let other = (singleBond.source.id === leverEl.id ? singleBond.target : singleBond.source) as SystemDiagramElement;
+            let otherName = ElementNamespace.elementTypes[other.type]?.name ?? ("Elem " + other.id);
+            let off = Math.round(this.getLeverOffsetForBond(singleBond, leverEl));
+            DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({
+                visible: true,
+                mode: "bond",
+                title: otherName + " #" + other.id,
+                sourceId: singleBond.source.id,
+                targetId: singleBond.target.id,
+                offsetPx: off,
+                armText: singleBond.leverArm ?? "",
+                allArms
+            }));
+        } else {
+            let isPulley = leverEl.type === SystemDiagramDisplay.PULLEY_TYPE;
+            DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({
+                visible: true,
+                mode: "lever",
+                title: isPulley ? "Pulley Arms" : "Lever Arms",
+                sourceId: -1,
+                targetId: -1,
+                offsetPx: 0,
+                armText: "",
+                allArms
+            }));
+        }
+    }
+
+    // updates the velocity menu (elements only; connections do not carry velocities)
     updateVelocityMenu() {
-        // if nothing is selected, disable the velocity menu, otherwise enable it
-        DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", this.selectedElements.length == 0 && this.selectedBonds.length == 0);
+        const hasVelocityTarget = this.selectedElements.some(el => ElementNamespace.elementTypes[el.type]?.velocityAllowed);
+        DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", !hasVelocityTarget);
         let velocities = [];
-        for (const el of this.getSelection()) {
+        for (const el of this.selectedElements) {
+            if (!ElementNamespace.elementTypes[el.type]?.velocityAllowed) {
+                continue;
+            }
             if (velocities.find(e => e == el.velocity) == null) {
                 velocities.push(el.velocity);
             }
         }
+        let kind = "mixed";
+        if (this.selectedElements.length > 0) {
+            let allRot = this.selectedElements.every(el => SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
+            let noneRot = this.selectedElements.every(el => !SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
+            if (allRot) kind = "rotary";
+            else if (noneRot) kind = "element";
+        }
+        DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityContext", kind);
         DotNet.invokeMethodAsync("BoGLWeb", "SetVelocity", velocities);
     }
 
@@ -353,7 +607,13 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
         if (this.handleAreaSelectionEnd()) return;
         if (this.edgeOrigin && el !== this.edgeOrigin) {
-             this.addBond(this.edgeOrigin, el);
+            let dropOffset: number | null = null;
+            if (this.isLever(el)) {
+                let maxOff = this.getMaxPortOffset(el);
+                let mx = d3.mouse(this.svgG.node())[0];
+                dropOffset = Math.max(-maxOff, Math.min(maxOff, mx - el.x));
+            }
+            this.addBond(this.edgeOrigin, el, dropOffset);
         } else if (!this.edgeOrigin) {
             this.setFollowingEdge(el);
             d3.event.stopPropagation();
@@ -365,7 +625,13 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         d3.event.stopPropagation();
         this.mouseDownNode = el;
         if (this.edgeOrigin == el) {
-            this.setFollowingEdge(null);
+            if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
+        this.setFollowingEdge(null);
         }
         this.justDragged = false;
     }
@@ -376,24 +642,68 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         this.selectedBonds = bondList;
     }
 
+    // computes next default symbolic lever arm (d1, d2, ...) or pulley radius (-r / r) and signed offset
+    assignDefaultLeverPort(bond: GraphBond, leverEl: SystemDiagramElement, otherEl: SystemDiagramElement, dropOffset: number | null) {
+        if (SystemDiagramDisplay.ROTATIONAL_TYPES.has(otherEl.type)) {
+            bond.leverOffset = 0;
+            bond.leverArm = "0";
+            return;
+        }
+        let maxOff = this.getMaxPortOffset(leverEl);
+        let rawOff = dropOffset !== null ? dropOffset : (otherEl.x - leverEl.x);
+        rawOff = Math.round(Math.max(-maxOff, Math.min(maxOff, rawOff)));
+        if (Math.abs(rawOff) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP) {
+            bond.leverOffset = 0;
+            bond.leverArm = "0";
+            return;
+        }
+        if (leverEl.type === SystemDiagramDisplay.PULLEY_TYPE) {
+            bond.leverOffset = rawOff < 0 ? -Math.min(maxOff, Math.max(24, Math.abs(rawOff))) : Math.min(maxOff, Math.max(24, Math.abs(rawOff)));
+            bond.leverArm = rawOff < 0 ? "-r" : "r";
+            return;
+        }
+        let existingCount = this.bonds.filter(b => b !== bond && (b.source.id === leverEl.id || b.target.id === leverEl.id)).length;
+        let sym = "d" + (existingCount + 1);
+        bond.leverOffset = rawOff;
+        bond.leverArm = rawOff < 0 ? "-" + sym : sym;
+    }
+
     // adds an edge if the edge is valid
-    addBond(source, target) {
+    addBond(source, target, dropOffset: number | null = null) {
         // checks whether the source and target are compatible
         let isCompatible = ElementNamespace.isCompatible(source, target, this);
 
         if (isCompatible) {
             // if compatible, creates an edge and selects it
             let bond = new GraphBond(source, target);
+            if (this.isLever(source) || this.isLever(target)) {
+                let leverEl = this.isLever(source) ? source : target;
+                let otherEl = this.isLever(source) ? target : source;
+                let chosenOff = this.isLever(source) ? this.pendingLeverOffset : dropOffset;
+                this.assignDefaultLeverPort(bond, leverEl, otherEl, chosenOff);
+            }
             this.bonds.push(bond);
             let selectedElements = this.selectedElements;
             let selectedBonds = this.selectedBonds;
             this.setSelection([], [bond]);
-            this.setFollowingEdge(null);
+            if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
+        this.setFollowingEdge(null);
             this.updateGraph();
             DotNet.invokeMethodAsync("BoGLWeb", "URAddSelection", [JSON.stringify(bond)], ...this.listToIDObjects([].concat(selectedElements).concat(selectedBonds)), true);
         } else {
             // if not compatible, stops edge creation
-            this.setFollowingEdge(null);
+            if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
+        this.setFollowingEdge(null);
             this.updateGraph();
         }
         this.updateMenus();
@@ -408,7 +718,13 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
         if (this.edgeOrigin !== el && this.edgeOrigin !== null) {
             // if coming from an element that is not this one, make an edge
-            this.addBond(this.edgeOrigin, el);
+            let dropOffset: number | null = null;
+            if (this.isLever(el)) {
+                let maxOff = this.getMaxPortOffset(el);
+                let mx = d3.mouse(this.svgG.node())[0];
+                dropOffset = Math.max(-maxOff, Math.min(maxOff, mx - el.x));
+            }
+            this.addBond(this.edgeOrigin, el, dropOffset);
         } else {
             // we're in the same node, change the current selection
             if (!this.justDragged) {
@@ -451,6 +767,12 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
     // handles mouseup on SVG background
     svgMouseUp() {
+        if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
         this.setFollowingEdge(null);
         let selectedElements = this.selectedElements;
         let selectedBonds = this.selectedBonds;
@@ -474,10 +796,12 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
                 let subBondList: GraphBond[] = [];
 
                 // place sub-elements
+                let baseX = this.snapValue(xycoords[0]);
+                let baseY = this.snapValue(xycoords[1]);
                 for (let i = 0; i < multiElementType.subElements.length; i++) {
                     let subElementType = multiElementType.subElements[i];
                     let subElementOffset = multiElementType.offsets[i];
-                    let element = new SystemDiagramElement(this.highestElemId++, subElementType, xycoords[0] + subElementOffset[0], xycoords[1] + subElementOffset[1], 0, []);
+                    let element = new SystemDiagramElement(this.highestElemId++, subElementType, baseX + subElementOffset[0], baseY + subElementOffset[1], 0, []);
                     subElementList.push(element);
                     this.elements.push(subElementList[i]);
                     this.addToSelection(element, false);
@@ -498,7 +822,7 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             } else {
                 document.body.style.cursor = "auto";
                 let xycoords = d3.mouse(this.svgG.node());
-                let element = new SystemDiagramElement(this.highestElemId++, this.draggingElement, xycoords[0], xycoords[1], 0, []);
+                let element = new SystemDiagramElement(this.highestElemId++, this.draggingElement, this.snapValue(xycoords[0]), this.snapValue(xycoords[1]), 0, []);
                 this.elements.push(element);
                 newElementSelection = [element];
                 newBondSelection = [];
@@ -639,10 +963,59 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         }
     }
 
-    // when the mouse moves on the SVG background, hide the edge indicator
+    // handles mouse movement on SVG background (including dragging a Lever/Pulley port dot along the rim/beam)
     svgMouseMove() {
         this.edgeCircle.style("display", "none");
         this.rejectX.style("display", "none");
+        if (this.draggingLeverBond) {
+            let bond = this.draggingLeverBond;
+            let leverEl = this.isLever(bond.source) ? bond.source : bond.target;
+            let maxOff = this.getMaxPortOffset(leverEl);
+            let mx = d3.mouse(this.svgG.node())[0];
+            let off = Math.round(Math.max(-maxOff, Math.min(maxOff, mx - leverEl.x)));
+            this.applyLeverPortUpdate(bond, off, null);
+        }
+    }
+
+    // updates a Lever/Pulley bond offset/arm consistently and redraws
+    applyLeverPortUpdate(bond: GraphBond, offsetPx: number | null, customArmText: string | null) {
+        let leverEl = this.isLever(bond.source) ? bond.source : (this.isLever(bond.target) ? bond.target : null);
+        let maxOff = this.getMaxPortOffset(leverEl);
+        let defaultOff = 36;
+        let defaultSym = (leverEl as SystemDiagramElement)?.type === SystemDiagramDisplay.PULLEY_TYPE ? "r" : "d1";
+        let off = offsetPx !== null
+            ? Math.round(Math.max(-maxOff, Math.min(maxOff, offsetPx)))
+            : (bond.leverOffset ?? 0);
+        bond.leverOffset = off;
+
+        if (customArmText !== null) {
+            let trimmed = customArmText.trim();
+            if (trimmed === "0") {
+                bond.leverOffset = 0;
+                bond.leverArm = "0";
+            } else {
+                bond.leverArm = trimmed;
+                if (trimmed.startsWith("-") && bond.leverOffset > 0) {
+                    bond.leverOffset = -Math.abs(bond.leverOffset || defaultOff);
+                } else if (trimmed !== "" && !trimmed.startsWith("-") && bond.leverOffset < 0) {
+                    bond.leverOffset = Math.abs(bond.leverOffset || defaultOff);
+                }
+            }
+        } else {
+            if (Math.abs(off) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP) {
+                bond.leverOffset = 0;
+                bond.leverArm = "0";
+            } else {
+                let prev = (bond.leverArm ?? "").trim();
+                let unsigned = prev.startsWith("-") ? prev.slice(1) : prev;
+                if (!unsigned || unsigned === "0") {
+                    unsigned = defaultSym;
+                }
+                bond.leverArm = off < 0 ? "-" + unsigned : unsigned;
+            }
+        }
+        this.updateGraph();
+        this.updateLeverArmPanel();
     }
 
     // record whether we're in the middle of a CTRL combo
@@ -668,7 +1041,8 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
     // draws an edge that follows the mouse from a source node if the source node is not null
     dragmoveEdge() {
         if (this.edgeOrigin) {
-            this.dragBond.attr("d", "M" + this.edgeOrigin.x + "," + this.edgeOrigin.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
+            let sx = this.edgeOrigin.x + (this.isLever(this.edgeOrigin) && this.pendingLeverOffset != null ? this.pendingLeverOffset : 0);
+            this.dragBond.attr("d", "M" + sx + "," + this.edgeOrigin.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
         }
     }
 

@@ -1,4 +1,4 @@
-﻿using System.Runtime.CompilerServices;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Playwright;
@@ -25,67 +25,55 @@ namespace BoGLWeb.PlaywrightTests {
             var countButton = Page.Locator("text=Count Rules");
             await Page.WaitForTimeoutAsync(timeout);
             await countButton.ClickAsync();
-            await Expect(Page.Locator("text=Num Rulesets : 19")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Num Rulesets : 15")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=Total Rules : 202")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Total Rules : 160")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=BondGraphRuleset : 58")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/vel_check : 8")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=SimplificationRuleset : 28")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/PlaneMotionRuleset : 5")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=DirRuleset : 5")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/PlaneMotionRuleset2 : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=newDirectionRuleSet_2 : 17")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/BondGraph_dir_ruleset : 35")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=DirRuleset3 : 4")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/BondGraph2_dir_ruleset : 35")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=Simplification2 : 33")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/dir_propagation_simple_ruleset : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=NewCausalityMethodRuleset : 6")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Simplification_dir_Ruleset : 18")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=NewCausalityMethodRuleset_2 : 4")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_Assign_Fixed : 13")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=NewCausalityMethodRuleset_3 : 2")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_Assign_NonFixed_Derivative : 2")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=INVDMarkerRules : 6")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_Assign_NonFixed_Integral : 8")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=INVDMarkerRules_2 : 0")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_Propagation_Ruleset : 8")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=CalibrationNewRuleset : 12")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_Propagation1_Ruleset : 16")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=CalibrationNewRuleset_2 : 0")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_CleanValidRuleset : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=RFlagCleanRuleset : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Causality_FinalCheck : 4")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
-            await Expect(Page.Locator("text=ICFixTotalRuleset : 12")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
-                Timeout = timeout
-            });
-            await Expect(Page.Locator("text=TransformerFlipRuleset : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
-                Timeout = timeout
-            });
-            await Expect(Page.Locator("text=TransformerFlipRuleset2 : 1")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
-                Timeout = timeout
-            });
-            await Expect(Page.Locator("text=Clean23Ruleset : 4")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
-                Timeout = timeout
-            });
-            await Expect(Page.Locator("text=BeforeBG-VerifyDirRuleSet : 8")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
+            await Expect(Page.Locator("text=Rules_V2/Clean_Extra_Labels_Ruleset : 5")).ToBeVisibleAsync(new LocatorAssertionsToBeVisibleOptions {
                 Timeout = timeout
             });
         }

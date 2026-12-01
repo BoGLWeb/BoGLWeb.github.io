@@ -121,13 +121,15 @@ namespace BoGLWeb {
         public static LayoutOrientation ResolveOrientation(IEnumerable<SystemDiagram.Element>? elements) {
             if (elements == null || !elements.Any()) return LayoutOrientation.Horizontal;
 
-            // Check domain: if any element is electrical (types 19 to 26, or name contains "System_E_")
-            bool isElectrical = elements.Any(e => {
+            // Check domain: if any element is electrical (types 19 to 26, "System_E_") or hydraulic (types 30 to 41, "System_H_")
+            bool isHybridCircuit = elements.Any(e => {
                 int t = e.getType();
-                return (t >= 19 && t <= 26) || (!string.IsNullOrEmpty(e.getName()) && e.getName().StartsWith("System_E_"));
+                string n = e.getName() ?? "";
+                return (t >= 19 && t <= 26) || (t >= 30 && t <= 41)
+                    || n.StartsWith("System_E_") || n.StartsWith("System_H_");
             });
 
-            if (isElectrical) {
+            if (isHybridCircuit) {
                 return LayoutOrientation.ElectricalHybrid;
             }
 
@@ -164,13 +166,15 @@ namespace BoGLWeb {
             var elementList = elements.ToList();
             var groundElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 3 || t == 24 || (!string.IsNullOrEmpty(e.getName()) && e.getName().Contains("Ground"));
+                string n = e.getName() ?? "";
+                return t == 3 || t == 24 || t == 37 || n.Contains("Ground") || n.Contains("Reservoir");
             }).ToList();
 
             var sourceElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 4 || t == 6 || t == 10 || t == 11 || t == 25 || t == 26 ||
-                       (!string.IsNullOrEmpty(e.getName()) && (e.getName().Contains("Force") || e.getName().Contains("Input")));
+                string n = e.getName() ?? "";
+                return t is 4 or 6 or 10 or 11 or 25 or 26 or 30 or 34 or 35 or 38 or 39 ||
+                       n.Contains("Force") || n.Contains("Input") || n.Contains("Pump") || n.Contains("Pressure_Source") || n.Contains("Flow_Source");
             }).ToList();
 
             if (groundElements.Count > 0 && sourceElements.Count > 0) {
@@ -206,13 +210,15 @@ namespace BoGLWeb {
             var elementList = elements.ToList();
             var groundElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 3 || t == 24 || (!string.IsNullOrEmpty(e.getName()) && e.getName().Contains("Ground"));
+                string n = e.getName() ?? "";
+                return t == 3 || t == 24 || t == 37 || n.Contains("Ground") || n.Contains("Reservoir");
             }).ToList();
 
             var sourceElements = elementList.Where(e => {
                 int t = e.getType();
-                return t == 4 || t == 6 || t == 10 || t == 11 || t == 25 || t == 26 ||
-                       (!string.IsNullOrEmpty(e.getName()) && (e.getName().Contains("Force") || e.getName().Contains("Input") || e.getName().Contains("Velocity")));
+                string n = e.getName() ?? "";
+                return t is 4 or 6 or 10 or 11 or 25 or 26 or 30 or 34 or 35 or 38 or 39 ||
+                       n.Contains("Force") || n.Contains("Input") || n.Contains("Velocity") || n.Contains("Pump") || n.Contains("Pressure_Source") || n.Contains("Flow_Source");
             }).ToList();
 
             if (groundElements.Count > 0 && sourceElements.Count > 0) {
@@ -526,6 +532,161 @@ namespace BoGLWeb {
                 backwardDir = (0, -1);  // North / Up (decreasing Y)
                 ortho1 = (-1, 0);       // West / Left
                 ortho2 = (1, 0);        // East / Right
+            }
+
+            // -------------------------------------------------------------
+            // PULLEY / LEVER U-SHAPE HUB LAYOUT (Vertical orientation)
+            // -------------------------------------------------------------
+            BondGraph.Element? tfHub = orientation == LayoutOrientation.Vertical
+                ? comp.FirstOrDefault(e =>
+                    (e.label == "1" || e.label.StartsWith("1 ", StringComparison.Ordinal))
+                    && adj[e].Count(n => compSet.Contains(n) && n.label.StartsWith("TF", StringComparison.Ordinal)) == 2)
+                : null;
+
+            if (tfHub != null) {
+                int hubGx = currentComponentStartX + 2;
+                int hubGy = currentComponentStartY;
+                while (occupiedGrid.Contains((hubGx, hubGy))) {
+                    hubGy += 2;
+                }
+
+                nodeGrid[tfHub] = (hubGx, hubGy);
+                occupiedGrid.Add((hubGx, hubGy));
+
+                Queue<(BondGraph.Element node, BondGraph.Element? parent, int inDirX, int inDirY)> hubQueue = new();
+                HashSet<BondGraph.Element> hubPlaced = new() { tfHub };
+
+                // Place hub's 1-port leaves vertically (up first, then down)
+                var hubLeaves = adj[tfHub].Where(n => compSet.Contains(n) && !IsCore(n)).OrderBy(n => n.label).ToList();
+                var hubLeafDirs = new (int dx, int dy)[] { (0, -1), (0, 1), (0, -2), (0, 2) };
+                for (int li = 0; li < hubLeaves.Count; li++) {
+                    var leaf = hubLeaves[li];
+                    var d = hubLeafDirs[Math.Min(li, hubLeafDirs.Length - 1)];
+                    int lx = hubGx + d.dx;
+                    int ly = hubGy + d.dy;
+                    while (occupiedGrid.Contains((lx, ly))) {
+                        ly += Math.Sign(d.dy) == 0 ? 1 : Math.Sign(d.dy);
+                    }
+                    nodeGrid[leaf] = (lx, ly);
+                    occupiedGrid.Add((lx, ly));
+                    edgeSegments.Add(((hubGx, hubGy), (lx, ly)));
+                    hubPlaced.Add(leaf);
+                }
+
+                // Place the two TF branches horizontally (left and right), putting the source-side branch on the left
+                var hubSourceNode = comp.FirstOrDefault(IsSource);
+                var tfBranches = adj[tfHub].Where(n => compSet.Contains(n) && n.label.StartsWith("TF", StringComparison.Ordinal)).ToList();
+                bool ReachableHasSource(BondGraph.Element start) {
+                    if (hubSourceNode == null) return false;
+                    var vis = new HashSet<BondGraph.Element> { tfHub, start };
+                    var q = new Queue<BondGraph.Element>();
+                    q.Enqueue(start);
+                    while (q.Count > 0) {
+                        var c = q.Dequeue();
+                        if (ReferenceEquals(c, hubSourceNode)) return true;
+                        foreach (var nb in adj[c]) {
+                            if (compSet.Contains(nb) && vis.Add(nb)) q.Enqueue(nb);
+                        }
+                    }
+                    return false;
+                }
+                if (tfBranches.Count == 2 && ReachableHasSource(tfBranches[1]) && !ReachableHasSource(tfBranches[0])) {
+                    (tfBranches[0], tfBranches[1]) = (tfBranches[1], tfBranches[0]);
+                }
+
+                var branchOffsets = new[] { -2, 2 };
+                for (int bi = 0; bi < tfBranches.Count; bi++) {
+                    var tfNode = tfBranches[bi];
+                    int bx = hubGx + branchOffsets[bi];
+                    int by = hubGy;
+                    nodeGrid[tfNode] = (bx, by);
+                    occupiedGrid.Add((bx, by));
+                    edgeSegments.Add(((hubGx, hubGy), (bx, by)));
+                    hubPlaced.Add(tfNode);
+                    hubQueue.Enqueue((tfNode, tfHub, 0, 1));
+                }
+
+                // Place any remaining core neighbors of hub (if any) downward
+                foreach (var extraCore in adj[tfHub].Where(n => compSet.Contains(n) && IsCore(n) && !hubPlaced.Contains(n))) {
+                    int ex = hubGx;
+                    int ey = hubGy + 2;
+                    while (occupiedGrid.Contains((ex, ey))) ey++;
+                    nodeGrid[extraCore] = (ex, ey);
+                    occupiedGrid.Add((ex, ey));
+                    edgeSegments.Add(((hubGx, hubGy), (ex, ey)));
+                    hubPlaced.Add(extraCore);
+                    hubQueue.Enqueue((extraCore, tfHub, 0, 1));
+                }
+
+                while (hubQueue.Count > 0) {
+                    var (cur, parent, inDirX, inDirY) = hubQueue.Dequeue();
+                    var (curX, curY) = nodeGrid[cur];
+                    var legFwd = (fX: inDirX, fY: inDirY);
+                    var legOrtho1 = (-legFwd.fY, legFwd.fX);
+                    var legOrtho2 = (legFwd.fY, -legFwd.fX);
+                    var legBack = (-legFwd.fX, -legFwd.fY);
+
+                    var unplaced = adj[cur].Where(n => compSet.Contains(n) && !hubPlaced.Contains(n)).ToList();
+                    if (unplaced.Count == 0) continue;
+
+                    var legCore = unplaced.Where(IsCore).OrderByDescending(c => adj[c].Count).ToList();
+                    var legLeaves = unplaced.Where(c => !IsCore(c)).OrderByDescending(IsSource).ThenBy(c => c.label).ToList();
+
+                    if (legLeaves.Count > 0) {
+                        var cDirs = GetPreferredLeafDirections(cur, parent, nodeGrid, legFwd, legOrtho1, legOrtho2, legBack, legCore.Count > 0);
+                        HashSet<(int dx, int dy)> used = new();
+                        if (parent != null && nodeGrid.TryGetValue(parent, out var pPos)) {
+                            used.Add((Math.Sign(pPos.gx - curX), Math.Sign(pPos.gy - curY)));
+                        }
+                        if (legCore.Count > 0) used.Add((legFwd.fX, legFwd.fY));
+
+                        foreach (var leaf in legLeaves) {
+                            var chosen = cDirs.FirstOrDefault(d => !used.Contains(d) && !occupiedGrid.Contains((curX + d.dx, curY + d.dy)));
+                            if (chosen == default) chosen = cDirs.FirstOrDefault(d => !used.Contains(d));
+                            if (chosen == default) chosen = FindBestAvailableDirection(curX, curY, occupiedGrid);
+                            used.Add(chosen);
+                            int lx = curX + chosen.dx;
+                            int ly = curY + chosen.dy;
+                            while (occupiedGrid.Contains((lx, ly))) { lx += chosen.dx; ly += chosen.dy; }
+                            nodeGrid[leaf] = (lx, ly);
+                            occupiedGrid.Add((lx, ly));
+                            edgeSegments.Add(((curX, curY), (lx, ly)));
+                            hubPlaced.Add(leaf);
+                            unplaced.Remove(leaf);
+                        }
+                    }
+
+                    foreach (var child in unplaced.Where(c => !hubPlaced.Contains(c)).ToList()) {
+                        var chosenDir = legFwd;
+                        int step = (IsInlineSpineElement(cur) || IsInlineSpineElement(child)) ? 1 : 2;
+                        if (occupiedGrid.Contains((curX + step * legFwd.fX, curY + step * legFwd.fY))) {
+                            if (!occupiedGrid.Contains((curX + legOrtho1.Item1, curY + legOrtho1.Item2))) {
+                                chosenDir = legOrtho1; step = 1;
+                            } else if (!occupiedGrid.Contains((curX + legOrtho2.Item1, curY + legOrtho2.Item2))) {
+                                chosenDir = legOrtho2; step = 1;
+                            } else {
+                                chosenDir = FindBestAvailableDirection(curX, curY, occupiedGrid); step = 1;
+                            }
+                        }
+                        int tx = curX + step * chosenDir.fX;
+                        int ty = curY + step * chosenDir.fY;
+                        while (occupiedGrid.Contains((tx, ty))) { tx += chosenDir.fX; ty += chosenDir.fY; }
+                        nodeGrid[child] = (tx, ty);
+                        occupiedGrid.Add((tx, ty));
+                        edgeSegments.Add(((curX, curY), (tx, ty)));
+                        hubPlaced.Add(child);
+                        hubQueue.Enqueue((child, cur, chosenDir.fX, chosenDir.fY));
+                    }
+                }
+
+                if (flowBottomToTop) {
+                    int minCompGy = comp.Where(nodeGrid.ContainsKey).Select(e => nodeGrid[e].gy).DefaultIfEmpty(currentComponentStartY).Min();
+                    currentComponentStartY = minCompGy - 3;
+                } else {
+                    int maxCompGy = comp.Where(nodeGrid.ContainsKey).Select(e => nodeGrid[e].gy).DefaultIfEmpty(currentComponentStartY).Max();
+                    currentComponentStartY = maxCompGy + 3;
+                }
+                return;
             }
 
             // -------------------------------------------------------------

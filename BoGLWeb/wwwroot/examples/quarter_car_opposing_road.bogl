@@ -1,0 +1,77 @@
+[Header]
+panX 0
+panY 0
+zoom 0.95
+
+[Elements]
+{
+	name System_MT_Velocity_Input
+	x 160
+	y 300
+	modifiers {
+		VELOCITY 4
+	}
+}
+{
+	name System_MT_Spring
+	x 160
+	y 200
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y 100
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x 80
+	y 0
+	modifiers {
+	}
+}
+{
+	name System_MT_Damper
+	x 240
+	y 0
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y -100
+	modifiers {
+		VELOCITY 3
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 2
+	element2 1
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 2
+	element2 4
+}
+{
+	element1 5
+	element2 3
+}
+{
+	element1 5
+	element2 4
+}

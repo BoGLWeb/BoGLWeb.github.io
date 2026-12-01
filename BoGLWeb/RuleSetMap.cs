@@ -13,34 +13,42 @@ namespace BoGLWeb {
 
         //Class variables
         private readonly Dictionary<string, ruleSet> ruleSetMap;
+        private readonly Dictionary<string, string> prefetchedRuleTexts;
         private readonly ImmutableHashSet<string> modifiedRules;
+        private HttpClient? appHttpClient;
         private int numLoaded;
+
+        /// <summary>15 streamlined Rules_V2 rulesets supporting Phases 1–4 (optimal causality, velocity frames, levers/pulleys, hydraulics).</summary>
+        public static readonly string[] NewRuleNames = {
+            "Rules_V2/vel_check",
+            "Rules_V2/PlaneMotionRuleset",
+            "Rules_V2/PlaneMotionRuleset2",
+            "Rules_V2/BondGraph_dir_ruleset",
+            "Rules_V2/BondGraph2_dir_ruleset",
+            "Rules_V2/dir_propagation_simple_ruleset",
+            "Rules_V2/Simplification_dir_Ruleset",
+            "Rules_V2/Causality_Assign_Fixed",
+            "Rules_V2/Causality_Assign_NonFixed_Derivative",
+            "Rules_V2/Causality_Assign_NonFixed_Integral",
+            "Rules_V2/Causality_Propagation_Ruleset",
+            "Rules_V2/Causality_Propagation1_Ruleset",
+            "Rules_V2/Causality_CleanValidRuleset",
+            "Rules_V2/Causality_FinalCheck",
+            "Rules_V2/Clean_Extra_Labels_Ruleset"
+        };
 
         private RuleSetMap() {
             this.ruleSetMap = new Dictionary<string, ruleSet>();
-            
-            //Setup set of rules which need to be modified
-            this.modifiedRules = ImmutableHashSet.Create("BondGraphRuleset",
-                "SimplificationRuleset",
-                "DirRuleset",
-                "newDirectionRuleSet_2",
-                "DirRuleset3",
-                "Simplification2",
-                "NewCausalityMethodRuleset",
-                "NewCausalityMethodRuleset_2",
-                "NewCausalityMethodRuleset_3",
-                "INVDMarkerRules",
-                "INVDMarkerRules_2",
-                "CalibrationNewRuleset",
-                "CalibrationNewRuleset_2",
-                "RFlagCleanRuleset",
-                "ICFixTotalRuleset",
-                "TransformerFlipRuleset",
-                "TransformerFlipRuleset2",
-                "Clean23Ruleset",
-                "BeforeBG-VerifyDirRuleSet");
-            
+            this.prefetchedRuleTexts = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            // Disable GraphSynth automatic node-position/rotation transforms for all Rules_V2 rules
+            this.modifiedRules = ImmutableHashSet.Create(NewRuleNames);
+
             this.numLoaded = 0;
+        }
+
+        public void SetHttpClient(HttpClient client) {
+            this.appHttpClient = client;
         }
 
         /// <summary>
@@ -57,6 +65,7 @@ namespace BoGLWeb {
             string[] candidateDirs = new[] {
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "Rules"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "wwwroot", "Rules"),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "wwwroot", "Rules"),
                 Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "BoGLWeb", "wwwroot", "Rules"),
                 Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "Rules"),
                 Path.Combine(Directory.GetCurrentDirectory(), "BoGLWeb", "wwwroot", "Rules")
@@ -75,6 +84,108 @@ namespace BoGLWeb {
         }
 
         /// <summary>
+        /// Concurrently fetches uncached .rsxml and .grxml XML payloads into memory so subsequent
+        /// sequential loadRuleSet calls deserialize without per-file HTTP waits.
+        /// </summary>
+        public async Task PrefetchRuleSetsAsync(IEnumerable<string> ruleSetNames, int maxConcurrency = 8) {
+            if (this.appHttpClient == null) {
+                return;
+            }
+
+            List<string> rsxmlPaths = new();
+            List<string> subDirs = new();
+            foreach (string name in ruleSetNames) {
+                if (this.ruleSetMap.ContainsKey(name)) continue;
+                string normalizedName = name.Replace('\\', '/').TrimStart('/');
+                string rsxmlKey = normalizedName + ".rsxml";
+                if (TryGetLocalRulePath(rsxmlKey) != null || this.prefetchedRuleTexts.ContainsKey(rsxmlKey)) continue;
+                if (!rsxmlPaths.Contains(rsxmlKey, StringComparer.Ordinal)) {
+                    rsxmlPaths.Add(rsxmlKey);
+                    int lastSlash = normalizedName.LastIndexOf('/');
+                    subDirs.Add(lastSlash >= 0 ? normalizedName[..(lastSlash + 1)] : string.Empty);
+                }
+            }
+            if (rsxmlPaths.Count == 0) {
+                return;
+            }
+
+            using SemaphoreSlim gate = new(maxConcurrency);
+            async Task<(string Key, string? Text)> FetchWithGateAsync(string relativePath) {
+                await gate.WaitAsync();
+                try {
+                    string text = await this.FetchRuleTextDirectAsync(relativePath);
+                    return (relativePath, text);
+                } catch {
+                    return (relativePath, null);
+                } finally {
+                    gate.Release();
+                }
+            }
+
+            var rsResults = await Task.WhenAll(rsxmlPaths.Select(FetchWithGateAsync));
+            XmlSerializer ruleDeserializer = new(typeof(ruleSet));
+            HashSet<string> grxmlToFetch = new(StringComparer.Ordinal);
+
+            for (int i = 0; i < rsResults.Length; i++) {
+                var (key, text) = rsResults[i];
+                if (string.IsNullOrEmpty(text)) continue;
+                this.prefetchedRuleTexts[key] = text;
+                try {
+                    using StringReader sr = new(text);
+                    if (ruleDeserializer.Deserialize(sr) is ruleSet parsed && parsed.ruleFileNames != null) {
+                        string prefix = subDirs[i];
+                        foreach (string ruleFile in parsed.ruleFileNames) {
+                            string relGrxml = (prefix + ruleFile).Replace('\\', '/').TrimStart('/');
+                            if (TryGetLocalRulePath(relGrxml) == null && !this.prefetchedRuleTexts.ContainsKey(relGrxml)) {
+                                grxmlToFetch.Add(relGrxml);
+                            }
+                        }
+                    }
+                } catch {
+                    // Fall back to regular loadRuleSet error handling if malformed
+                }
+            }
+
+            if (grxmlToFetch.Count > 0) {
+                var grResults = await Task.WhenAll(grxmlToFetch.Select(FetchWithGateAsync));
+                foreach (var (key, text) in grResults) {
+                    if (!string.IsNullOrEmpty(text)) {
+                        this.prefetchedRuleTexts[key] = text;
+                    }
+                }
+            }
+        }
+
+        private async Task<string> FetchRuleTextAsync(string relativeRulePath) {
+            string normalized = relativeRulePath.Replace('\\', '/').TrimStart('/');
+            if (this.prefetchedRuleTexts.TryGetValue(normalized, out string? cached)) {
+                return cached;
+            }
+            string text = await this.FetchRuleTextDirectAsync(normalized);
+            this.prefetchedRuleTexts[normalized] = text;
+            return text;
+        }
+
+        private async Task<string> FetchRuleTextDirectAsync(string normalized) {
+            if (this.appHttpClient != null) {
+                try {
+                    HttpResponseMessage localResp = await this.appHttpClient.GetAsync("Rules/" + normalized);
+                    if (localResp.IsSuccessStatusCode) {
+                        return await localResp.Content.ReadAsStringAsync();
+                    }
+                } catch {
+                    // Fall back to remote host if local asset fetch fails
+                }
+            }
+
+            using HttpClient fallbackClient = new HttpClient();
+            HttpResponseMessage remoteResp =
+                await fallbackClient.GetAsync("https://boglweb.github.io/rules-and-examples/Rules/" + normalized);
+            remoteResp.EnsureSuccessStatusCode();
+            return await remoteResp.Content.ReadAsStringAsync();
+        }
+
+        /// <summary>
         /// Loads the ruleset with a given name
         /// </summary>
         /// <param name="name">The name of the ruleset</param>
@@ -86,18 +197,19 @@ namespace BoGLWeb {
                 return;
             }
 
+            string normalizedName = name.Replace('\\', '/');
+            int lastSlash = normalizedName.LastIndexOf('/');
+            string subDirPrefix = lastSlash >= 0 ? normalizedName[..(lastSlash + 1)] : string.Empty;
+
             XmlSerializer ruleDeserializer = new(typeof(ruleSet));
-            string? localRsxml = TryGetLocalRulePath(name + ".rsxml");
+            string? localRsxml = TryGetLocalRulePath(normalizedName + ".rsxml");
             if (localRsxml != null) {
                 using Stream stream = File.OpenRead(localRsxml);
                 this.ruleSetMap.Add(name, (ruleSet) ruleDeserializer.Deserialize(stream)!);
             } else {
-                //Setup HTTP client that we will use to load the file
-                HttpClient client = new HttpClient();
-                HttpResponseMessage ruleSetResponse =
-                    await client.GetAsync("https://boglweb.github.io/rules-and-examples/Rules/" + name + ".rsxml");
-                Stream ruleSetFileContent = await ruleSetResponse.Content.ReadAsStreamAsync();
-                this.ruleSetMap.Add(name, (ruleSet) ruleDeserializer.Deserialize(ruleSetFileContent)!);
+                string rsxmlText = await this.FetchRuleTextAsync(normalizedName + ".rsxml");
+                using StringReader sr = new(rsxmlText);
+                this.ruleSetMap.Add(name, (ruleSet) ruleDeserializer.Deserialize(sr)!);
             }
 
             //Load rules for the ruleset
@@ -108,17 +220,12 @@ namespace BoGLWeb {
             this.numLoaded = 0;
             while (this.numLoaded < ruleFileNames.Count) {
                 string ruleFileName = ruleFileNames[this.numLoaded];
-                string rulePath = "/Rules/" + ruleFileName;
-                string? localRule = TryGetLocalRulePath(ruleFileName);
-                string ruleText;
-                if (localRule != null) {
-                    ruleText = File.ReadAllText(localRule);
-                } else {
-                    HttpClient client = new HttpClient();
-                    HttpResponseMessage ruleResponse =
-                        await client.GetAsync("https://boglweb.github.io/rules-and-examples/" + rulePath);
-                    ruleText = await ruleResponse.Content.ReadAsStringAsync();
-                }
+                string relativeRuleFile = subDirPrefix + ruleFileName;
+                string rulePath = "/Rules/" + relativeRuleFile;
+                string? localRule = TryGetLocalRulePath(relativeRuleFile);
+                string ruleText = localRule != null
+                    ? File.ReadAllText(localRule)
+                    : await this.FetchRuleTextAsync(relativeRuleFile);
 
                 XElement xeRule = XElement.Parse(ruleText);
                 XElement? temp = xeRule.Element("{ignorableUri}" + "grammarRule");

@@ -112,7 +112,21 @@ namespace BoGLWeb {
             { "gear", "TF:R" },
             { "_Lever", "TF:D" },
             { "_Transformer", "TF:T" },
-            { "Motor", "GY:K" }
+            { "Motor", "GY:K" },
+            { "_StorageTank", "C:C" },
+            { "_Pipe_Restriction", "R:R" },
+            { "_Restriction", "R:R" },
+            { "_Relief", "R:R" },
+            { "_Fluid_Inertia", "I:I" },
+            { "_Hydraulic_Increase", "I:I" },
+            { "_Pressure_Source", "Se:P" },
+            { "_Tank_Input", "Se:P" },
+            { "_Flow_Source", "Sf:Q" },
+            { "_Pump", "Sf:Q" },
+            { "_Positive_Disp_Pump", "TF:T" },
+            { "_Centrifugal_Pump", "GY:K" },
+            { "_Piston_Cylinder", "TF:A" },
+            { "_Hydraulic_Jack", "TF:T" }
         };
 
         /// <summary>
@@ -136,19 +150,59 @@ namespace BoGLWeb {
             foreach(node node in graph.nodes) {
                 StringBuilder sb = new();
                 string label = "";
-                foreach (string l in node.localLabels) {
-                    label += l + " ";
-                    string strippedLabel = l.Replace("_Added", "");
-                    if (bondGraphLabels.ContainsKey(strippedLabel)) {
-                        bondGraphLabels.TryGetValue(strippedLabel, out label);
-                        break;
-                    } else if (l == "0" || l == "1") {
-                        label = l;
-                        break;
+                bool useExactParam = false;
+                string? leverModLabel = node.localLabels.FirstOrDefault(l => l.StartsWith("lever_mod:", StringComparison.Ordinal));
+                if (!string.IsNullOrEmpty(leverModLabel)) {
+                    label = "TF:" + leverModLabel["lever_mod:".Length..];
+                    useExactParam = true;
+                } else {
+                    bool matched = false;
+                    foreach (string l in node.localLabels) {
+                        label += l + " ";
+                        string strippedLabel = l.Replace("_Added", "");
+                        if (bondGraphLabels.ContainsKey(strippedLabel)) {
+                            bondGraphLabels.TryGetValue(strippedLabel, out label);
+                            matched = true;
+                            break;
+                        } else if (l == "0" || l == "1") {
+                            label = l;
+                            matched = true;
+                            break;
+                        }
+                    }
+
+                    // Fallback mappings for Rules_V2 labels that omit domain suffixes
+                    if (!matched) {
+                        if (node.localLabels.Contains("_Belt")) {
+                            label = node.localLabels.Contains("C:") ? "C:K" : "R:b";
+                        } else if (node.localLabels.Contains("_Bearing")) {
+                            label = "R:b";
+                        } else if (node.localLabels.Contains("_Gravity")) {
+                            label = "Se:F";
+                        } else if (node.localLabels.Contains("TF")) {
+                            label = "TF:R";
+                        } else if (node.localLabels.Contains("GY")) {
+                            label = "GY:K";
+                        }
                     }
                 }
-                
-                bondGraph.addElement(node.name, new Element(node.name, label, 0));
+
+                if (node.localLabels.Contains("vf_neg_source") && label.Contains(':')) {
+                    int colonIdx = label.IndexOf(':');
+                    if (colonIdx + 1 < label.Length && label[colonIdx + 1] != '-') {
+                        label = label.Insert(colonIdx + 1, "-");
+                    }
+                }
+
+                var createdEl = new Element(node.name, label, 0) {
+                    useExactParamSymbol = useExactParam,
+                    isRotationalDomain = node.localLabels.Contains("vf_rot_domain") || node.localLabels.Contains("rot_hub") || node.localLabels.Contains("rot_domain"),
+                    isHydraulicDomain = node.localLabels.Any(l => l is "hyd_domain" or "vf_hyd_domain"
+                        or "_StorageTank" or "_Pipe_Restriction" or "_Restriction" or "_Relief"
+                        or "_Fluid_Inertia" or "_Hydraulic_Increase" or "_Pressure_Source"
+                        or "_Tank_Input" or "_Flow_Source" or "_Pump")
+                };
+                bondGraph.addElement(node.name, createdEl);
             }
 
             //Construct each arc
@@ -248,6 +302,12 @@ namespace BoGLWeb {
             private int? ID;
             public string? domain;
             public bool visited = false;
+            [JsonProperty]
+            public bool useExactParamSymbol = false;
+            [JsonProperty]
+            public bool isRotationalDomain = false;
+            [JsonProperty]
+            public bool isHydraulicDomain = false;
 
             /// <summary>
             /// Returns a string representing the element. The string includes label, value, name, x, and y coordinates of the element
@@ -433,6 +493,10 @@ namespace BoGLWeb {
             public string flowLabel = "f";
             [JsonProperty]
             public string effortLabel = "e";
+            [JsonProperty]
+            public string flowSubscript = "";
+            [JsonProperty]
+            public string effortSubscript = "";
             
             //The arrow will always point at the sink
             /// <summary>
@@ -610,29 +674,36 @@ namespace BoGLWeb {
                 P_INDEX = 7,
                 Q_INDEX = 8;
             private static List<string> translationLabels = new List<string>() { "F", "v", "b", "K", "m", "D", "r", "p", "x" };
-            private static List<string> rotLabels         = new List<string>() { "τ", "ω", "D", "κ", "J", "R", "r", "L", "θ" };
+            private static List<string> rotLabels         = new List<string>() { "τ", "ω", "D", "κ", "J", "R", "r", "h", "θ" };
             private static List<string> elecLabels        = new List<string>() { "V", "i", "R", "C", "L", "T", "r", "ϕ", "q" };
+            private static List<string> hydLabels         = new List<string>() { "P", "Q", "R", "C", "I", "T", "K", "Pp", "q" };
             private readonly Dictionary<string, List<string>> domainLabelDict = new Dictionary<string, List<string>>() {
                 {"v", translationLabels },
                 {"F", translationLabels },
                 {"b", translationLabels },
                 {"m", translationLabels },
                 {"K", translationLabels },
+                {"D", translationLabels },
                 {"ω", rotLabels },
                 {"τ", rotLabels },
-                {"D", rotLabels },
-                {"I", rotLabels },
+                {"J", rotLabels },
                 {"κ", rotLabels },
                 {"i", elecLabels },
                 {"V", elecLabels },
                 {"R", elecLabels },
                 {"L", elecLabels },
-                {"C", elecLabels }
+                {"C", elecLabels },
+                {"T", elecLabels },
+                {"P", hydLabels },
+                {"Q", hydLabels },
+                {"I", hydLabels },
+                {"q", hydLabels }
             };
             private readonly Dictionary<string, List<string>> stateLabelDict = new Dictionary<string, List<string>>() {
                 {"F", new List<string>() { "p'", "x'" } },
-                {"τ", new List<string>() { "L'", "θ'" } },
-                {"V", new List<string>() { "ϕ'", "q'" } }
+                {"τ", new List<string>() { "h'", "θ'" } },
+                {"V", new List<string>() { "ϕ'", "q'" } },
+                {"P", new List<string>() { "Pp'", "q'" } }
             };
 
             /// <summary>
@@ -706,7 +777,9 @@ namespace BoGLWeb {
                     queue.Enqueue(startEl);
                     // we have a 1 junction being a leaf node here
                     string domainCheck = startEl.label.Last().ToString();
-                    List<string> labels = domainLabelDict.ContainsKey(domainCheck) ? domainLabelDict[domainCheck] : new() { "e", "f" };
+                    List<string> labels = startEl.isHydraulicDomain ? hydLabels
+                        : startEl.isRotationalDomain ? rotLabels
+                        : (domainLabelDict.ContainsKey(domainCheck) ? domainLabelDict[domainCheck] : new() { "e", "f" });
                     string effortLabel = labels[EFFORT_INDEX];
                     string flowLabel = labels[FLOW_INDEX];
 
@@ -743,22 +816,278 @@ namespace BoGLWeb {
                     futureLeaves = futureLeaves.FindAll(e => !e.visited);
                 }
 
-                List<Element> iAndCElements = this.elements.Values.ToList().FindAll(e => e.label[0] == 'I' || e.label[0] == 'C' );
-                foreach (Element el in iAndCElements) {
-                    List<Bond> neighbors = this.bondsBySource.ContainsKey(el.GetID()) ? this.bondsBySource[el.GetID()].ToList() : new();
-                    List<Bond> targetBonds = this.bondsByTarget.ContainsKey(el.GetID()) ? this.bondsByTarget[el.GetID()].ToList() : new();
-                    neighbors.AddRange(targetBonds);
-                    if (el.domain != "e") {
-                        List<string> labels = stateLabelDict[el.domain];
-                        neighbors.ForEach(n => {
-                            if (el.label[0].Equals('I')) {
-                                n.effortLabel = labels[0];
-                            } else {
-                                n.flowLabel = labels[1];
-                            }
-                        });
+                // Assign hydraulic (P/Q) or rotational (τ/ω) labels to isolated tagged junctions
+                foreach (Element taggedHub in this.elements.Values.Where(e => !e.visited && (e.isHydraulicDomain || e.isRotationalDomain) && (e.label == "1" || e.label == "0"))) {
+                    taggedHub.visited = true;
+                    bool isHyd = taggedHub.isHydraulicDomain;
+                    string eff = isHyd ? "P" : "τ";
+                    string flw = isHyd ? "Q" : "ω";
+                    taggedHub.domain = eff;
+                    if (taggedHub.label[0] == '0') taggedHub.label += " " + eff;
+                    else if (taggedHub.label[0] == '1') taggedHub.label += " " + flw;
+                    if (this.bondsBySource.TryGetValue(taggedHub.GetID(), out var sBonds)) {
+                        foreach (Bond b in sBonds) {
+                            b.effortLabel = eff;
+                            b.flowLabel = flw;
+                        }
+                    }
+                    if (this.bondsByTarget.TryGetValue(taggedHub.GetID(), out var tBonds)) {
+                        foreach (Bond b in tBonds) {
+                            b.effortLabel = eff;
+                            b.flowLabel = flw;
+                        }
                     }
                 }
+
+                // Update TF display label to TF:1/<sym> when power flows F->τ (rack/lever) or P->F (piston-cylinder)
+                foreach (Element el in this.elements.Values) {
+                    if (el.label.StartsWith("TF:", StringComparison.Ordinal) && !el.label.Contains("1/", StringComparison.Ordinal)) {
+                        var inB = this.bondsByTarget.TryGetValue(el.GetID(), out var tList) && tList.Count > 0 ? tList[0] : null;
+                        var outB = this.bondsBySource.TryGetValue(el.GetID(), out var sList) && sList.Count > 0 ? sList[0] : null;
+                        if (inB != null && outB != null) {
+                            Element inEl = inB.getSource();
+                            Element outEl = outB.getSink();
+                            string inDom = (el.useExactParamSymbol && inEl.useExactParamSymbol) ? "τ" : GetElementDomain(inEl);
+                            string outDom = (el.useExactParamSymbol && outEl.useExactParamSymbol) ? "τ" : GetElementDomain(outEl);
+                            if ((inDom == "F" && outDom == "τ") || (inDom == "P" && outDom == "F")) {
+                                string rawMod = el.label[3..];
+                                el.label = rawMod.StartsWith("-", StringComparison.Ordinal)
+                                    ? "TF:-1/" + rawMod[1..]
+                                    : "TF:1/" + rawMod;
+                            }
+                        }
+                    }
+                }
+
+                // Assign consistent effort/flow labels and subscripts on every bond:
+                // - Around a 1-junction (1 f_j), all bonds share flow f_j (except integral C, which uses x'_j / θ'_j / q'_j).
+                // - Around a 0-junction (0 e_j), all bonds share effort e_j.
+                // - Integral I elements use p'_id / h'_id / ϕ'_id; derivative I elements use F_id / τ_id / V_id.
+                foreach (Bond b in this.bondsBySource.Values.SelectMany(x => x).Distinct()) {
+                    Element src = b.getSource();
+                    Element dst = b.getSink();
+                    char srcType = char.ToUpper(src.GetTypeChar());
+                    char dstType = char.ToUpper(dst.GetTypeChar());
+
+                    Element? j1 = srcType == '1' ? src : (dstType == '1' ? dst : null);
+                    Element? j0 = srcType == '0' ? src : (dstType == '0' ? dst : null);
+                    Element? onePort = IsOnePortChar(srcType) ? src : (IsOnePortChar(dstType) ? dst : null);
+                    Element? twoPort = (srcType == 'T' || srcType == 'G') ? src : ((dstType == 'T' || dstType == 'G') ? dst : null);
+
+                    // 1) Flow label & subscript
+                    if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'C' && !IsElementReceivingEffort(b, onePort)) {
+                        // Integral C: state derivative x'_j / θ'_j / q'_j (using junction ID when attached to a junction)
+                        Element? otherJunc = ReferenceEquals(onePort, src) ? dst : src;
+                        int subId = (otherJunc.GetTypeChar() is '0' or '1') ? otherJunc.GetID() : onePort.GetID();
+                        b.flowLabel = GetStateVarPrefix(onePort) + "'";
+                        b.flowSubscript = subId.ToString();
+                    } else if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'F' && IsNegativeSource(onePort)) {
+                        b.flowLabel = "-" + GetElementParamSymbol(onePort);
+                        b.flowSubscript = onePort.GetID().ToString();
+                    } else if (j1 != null) {
+                        b.flowLabel = GetFlowPrefix(GetElementDomain(j1));
+                        b.flowSubscript = j1.GetID().ToString();
+                    } else if (j0 != null && onePort != null) {
+                        b.flowLabel = GetFlowPrefix(GetElementDomain(onePort));
+                        b.flowSubscript = onePort.GetID().ToString();
+                    } else if (twoPort != null) {
+                        Element jEnd = ReferenceEquals(twoPort, src) ? dst : src;
+                        b.flowLabel = GetFlowPrefix(GetElementDomain(jEnd));
+                        b.flowSubscript = twoPort.GetID().ToString();
+                    } else {
+                        b.flowLabel = GetFlowPrefix(GetElementDomain(src));
+                        b.flowSubscript = GetInterJunctionSubscript(b, src, dst, forEffort: false);
+                    }
+
+                    // 2) Effort label & subscript
+                    if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'I' && IsElementReceivingEffort(b, onePort)) {
+                        // Integral I: state derivative p'_id / h'_id / ϕ'_id
+                        b.effortLabel = GetStateVarPrefix(onePort) + "'";
+                        b.effortSubscript = onePort.GetID().ToString();
+                    } else if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'E' && IsNegativeSource(onePort)) {
+                        b.effortLabel = "-" + GetElementParamSymbol(onePort);
+                        b.effortSubscript = onePort.GetID().ToString();
+                    } else if (j0 != null) {
+                        b.effortLabel = GetEffortPrefix(GetElementDomain(j0));
+                        b.effortSubscript = j0.GetID().ToString();
+                    } else if (onePort != null) {
+                        char opType = char.ToUpper(onePort.GetTypeChar());
+                        b.effortLabel = (opType == 'E')
+                            ? GetElementParamSymbol(onePort)
+                            : GetEffortPrefix(GetElementDomain(onePort));
+                        b.effortSubscript = onePort.GetID().ToString();
+                    } else if (twoPort != null) {
+                        Element jEnd = ReferenceEquals(twoPort, src) ? dst : src;
+                        b.effortLabel = GetEffortPrefix(GetElementDomain(jEnd));
+                        b.effortSubscript = twoPort.GetID().ToString();
+                    } else {
+                        b.effortLabel = GetEffortPrefix(GetElementDomain(src));
+                        b.effortSubscript = GetInterJunctionSubscript(b, src, dst, forEffort: true);
+                    }
+                }
+            }
+
+            /// <summary>
+            /// Returns a single-ID subscript for a bond directly connecting two junctions (1-to-1 effort or 0-to-0 flow),
+            /// choosing the effort- or flow-determining end from causality.
+            /// </summary>
+            public static string GetInterJunctionSubscript(Bond b, Element src, Element dst, bool forEffort) {
+                Element chosen = b.HasCausalStroke()
+                    ? (forEffort
+                        ? (b.GetCausalDirection() ? dst : src)
+                        : (b.GetCausalDirection() ? src : dst))
+                    : src;
+                return chosen.GetID().ToString();
+            }
+
+            private static bool IsOnePortChar(char t) => t is 'I' or 'C' or 'R' or 'E' or 'F';
+
+            private static bool IsElementReceivingEffort(Bond bond, Element el) {
+                return bond.isSource(el) ? bond.GetCausalDirection() : !bond.GetCausalDirection();
+            }
+
+            /// <summary>
+            /// Infers domain tags on elements without mutating element labels.
+            /// </summary>
+            public void InferDomainsIfNeeded() {
+                if (this.elements.Values.Any(e => !string.IsNullOrEmpty(e.domain))) {
+                    return;
+                }
+                List<Element> leaves = this.elements.Values.ToList().FindAll(e => {
+                    int targetCount = this.bondsByTarget.TryGetValue(e.GetID(), out var tList) ? tList.Count : 0;
+                    int sourceCount = this.bondsBySource.TryGetValue(e.GetID(), out var sList) ? sList.Count : 0;
+                    return (targetCount + sourceCount) == 1;
+                });
+                HashSet<int> visitedIds = new();
+                foreach (Element startEl in leaves) {
+                    if (visitedIds.Contains(startEl.GetID())) {
+                        continue;
+                    }
+                    string domainCheck = startEl.label.Length > 0 ? startEl.label[^1].ToString() : "e";
+                    List<string> labels = startEl.isHydraulicDomain ? hydLabels
+                        : startEl.isRotationalDomain ? rotLabels
+                        : (domainLabelDict.ContainsKey(domainCheck) ? domainLabelDict[domainCheck] : new() { "e", "f" });
+                    string effortLabel = labels[EFFORT_INDEX];
+
+                    Queue<Element> queue = new();
+                    queue.Enqueue(startEl);
+                    while (queue.Count > 0) {
+                        Element el = queue.Dequeue();
+                        if (!visitedIds.Add(el.GetID())) {
+                            continue;
+                        }
+                        el.domain = effortLabel;
+                        if (el.label.Length > 0 && el.label[0] != 'G' && el.label[0] != 'T') {
+                            if (this.bondsBySource.TryGetValue(el.GetID(), out var sBonds)) {
+                                foreach (Bond b in sBonds) {
+                                    queue.Enqueue(b.getSink());
+                                }
+                            }
+                            if (this.bondsByTarget.TryGetValue(el.GetID(), out var tBonds)) {
+                                foreach (Bond b in tBonds) {
+                                    queue.Enqueue(b.getSource());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            /// <summary>
+            /// Returns true when a Source element (Se/Sf) carries a negated parameter label (e.g. "Se:-F", "Sf:-v").
+            /// </summary>
+            public static bool IsNegativeSource(Element el) =>
+                (char.ToUpper(el.GetTypeChar()) is 'E' or 'F')
+                && (el.label?.Contains(":-", StringComparison.Ordinal) ?? false);
+
+            /// <summary>
+            /// Extracts the unsigned parameter/source symbol from an element label (e.g. "TF:R" -> "R", "Se:-F" -> "F", "I:J" -> "J").
+            /// </summary>
+            public static string GetElementParamSymbol(Element el) {
+                string label = el.label ?? "";
+                int colon = label.IndexOf(':');
+                if (colon >= 0 && colon + 1 < label.Length) {
+                    string sym = label[(colon + 1)..].Trim();
+                    if (sym.StartsWith("-", StringComparison.Ordinal)) {
+                        sym = sym[1..];
+                    }
+                    if (sym.StartsWith("1/", StringComparison.Ordinal)) {
+                        sym = sym[2..];
+                    }
+                    if (sym.StartsWith("-", StringComparison.Ordinal)) {
+                        sym = sym[1..];
+                    }
+                    int space = sym.IndexOf(' ');
+                    return space >= 0 ? sym[..space] : sym;
+                }
+                return el.GetTypeChar().ToString();
+            }
+
+            /// <summary>
+            /// Gets the effort domain key ("F", "τ", "V", "P", or "e") for an element.
+            /// </summary>
+            public string GetElementDomain(Element el) {
+                string sym = GetElementParamSymbol(el);
+                if (el.isHydraulicDomain || sym is "P" or "Q" or "I" or "Pp") {
+                    return "P";
+                }
+                if (sym is "J" or "τ" or "ω" or "κ") {
+                    return "τ";
+                }
+                if (sym is "m" or "F" or "v" or "p" or "x") {
+                    return "F";
+                }
+                if (sym is "V" or "i" or "ϕ" or "L") {
+                    return "V";
+                }
+                if (el.isRotationalDomain) {
+                    return "τ";
+                }
+                if (!string.IsNullOrEmpty(el.domain) && el.domain != "e") {
+                    return el.domain;
+                }
+                if (sym is "C" or "q") {
+                    return "V";
+                }
+                return "F";
+            }
+
+            /// <summary>Gets the effort variable prefix ("F", "τ", "V", "P", or "e") for a domain key.</summary>
+            public static string GetEffortPrefix(string? domain) => domain switch {
+                "τ" => "τ",
+                "V" => "V",
+                "P" => "P",
+                "F" => "F",
+                _ => "e"
+            };
+
+            /// <summary>Gets the flow variable prefix ("v", "ω", "i", "Q", or "f") for a domain key.</summary>
+            public static string GetFlowPrefix(string? domain) => domain switch {
+                "τ" => "ω",
+                "V" => "i",
+                "P" => "Q",
+                "F" => "v",
+                _ => "f"
+            };
+
+            /// <summary>Gets the generalized momentum/displacement state prefix for an I or C element.</summary>
+            public string GetStateVarPrefix(Element el) {
+                char type = char.ToUpper(el.GetTypeChar());
+                string domain = GetElementDomain(el);
+                if (type == 'I') {
+                    return domain switch {
+                        "τ" => "h",
+                        "V" => "ϕ",
+                        "P" => "Pp",
+                        _ => "p"
+                    };
+                }
+                return domain switch {
+                    "τ" => "θ",
+                    "V" => "q",
+                    "P" => "q",
+                    _ => "x"
+                };
             }
 
             /// <summary>
@@ -770,11 +1099,14 @@ namespace BoGLWeb {
             /// variable.</returns>
             public char GetDomainVar(string label, char c) {
                 int index = 0;
-                while (label[index] != ' ' && label[index] != ':') {
+                while (index < label.Length && label[index] != ' ' && label[index] != ':') {
                     index++;
                 }
                 index++;
-                return (domainLabelDict.GetValueOrDefault("" + label[index]) ?? new())[GetReplacementIndex(c)][0];
+                if (index < label.Length && domainLabelDict.TryGetValue("" + label[index], out var list)) {
+                    return list[GetReplacementIndex(c)][0];
+                }
+                return c;
             }
 
             /// <summary>
@@ -784,7 +1116,7 @@ namespace BoGLWeb {
             /// variable list.</param>
             /// <returns>The replacement index.</returns>
             public int GetReplacementIndex(char c) {
-                return c switch {
+                return char.ToUpper(c) switch {
                     'E' => EFFORT_INDEX,
                     'F' => FLOW_INDEX,
                     'R' => R_INDEX,

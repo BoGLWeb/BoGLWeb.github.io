@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Fluid Inertia / Venturi Pipe Constriction (I element, 1-junction) -->
+  <!-- Top tapered Venturi pipe wall with end flanges -->
+  <path d="M 22 44 L 22 62 L 62 62 L 100 84 L 138 62 L 178 62 L 178 44" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bottom tapered Venturi pipe wall with end flanges -->
+  <path d="M 22 156 L 22 138 L 62 138 L 100 116 L 138 138 L 178 138 L 178 156" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Flow acceleration arrow through throat -->
+  <line x1="68" y1="100" x2="132" y2="100" stroke="#000000" stroke-width="5.5" stroke-linecap="round"/>
+  <polyline points="118,90 134,100 118,110" fill="none" stroke="#000000" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

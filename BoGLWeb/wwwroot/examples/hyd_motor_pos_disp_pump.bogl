@@ -1,0 +1,104 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_E_Voltage_Input
+	x -400
+	y -180
+	modifiers {
+	}
+}
+{
+	name System_O_PM_Motor
+	x -240
+	y -180
+	modifiers {
+	}
+}
+{
+	name System_MR_Shaft
+	x -80
+	y -180
+	modifiers {
+		STIFFNESS
+	}
+}
+{
+	name System_H_Positive_Disp_Pump
+	x 90
+	y -180
+	modifiers {
+	}
+}
+{
+	name System_H_Reservoir
+	x 90
+	y -60
+	modifiers {
+	}
+}
+{
+	name System_H_Pressure_Junction
+	x 260
+	y -180
+	modifiers {
+	}
+}
+{
+	name System_H_Storage_Tank
+	x 260
+	y -300
+	modifiers {
+	}
+}
+{
+	name System_H_Pipe_Restriction
+	x 420
+	y -180
+	modifiers {
+	}
+}
+{
+	name System_H_Reservoir
+	x 560
+	y -180
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 3
+	element2 4
+}
+{
+	element1 3
+	element2 5
+}
+{
+	element1 5
+	element2 6
+}
+{
+	element1 5
+	element2 7
+}
+{
+	element1 7
+	element2 8
+}

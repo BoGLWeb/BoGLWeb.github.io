@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Hydraulic Flow Source Q(t) (Sf element) -->
+  <text x="100" y="88" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="52" font-weight="normal" fill="#000000">Q(t)</text>
+  <!-- Double-shaft flow arrow matching velocity/current conventions -->
+  <line x1="34" y1="115" x2="150" y2="115" stroke="#000000" stroke-width="5.5" stroke-linecap="round"/>
+  <line x1="34" y1="129" x2="150" y2="129" stroke="#000000" stroke-width="5.5" stroke-linecap="round"/>
+  <polyline points="136,102 166,122 136,142" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

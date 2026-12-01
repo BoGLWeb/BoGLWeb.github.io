@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ruleSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <nextGenerationStep>
+    <nextGenerationSteps>Loop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+  </nextGenerationStep>
+  <ruleFileNames>
+    <string>Electrical_Transformer_NonJunc_Rule.grxml</string>
+    <string>MotorWithCircuit_OpenMech_dir.grxml</string>
+    <string>GravityRule_dir.grxml</string>
+    <string>PlaneR_Rule.grxml</string>
+    <string>PlaneT_Rule.grxml</string>
+    <string>GearStandaloneRule.grxml</string>
+    <string>JunctionRule.grxml</string>
+    <string>PressureJunctionRule.grxml</string>
+    <string>Lever_Rule_Simple1.grxml</string>
+    <string>Rack_Rule.grxml</string>
+    <string>BeltRule.grxml</string>
+    <string>FrictionRule_dir.grxml</string>
+    <string>IncludeInertiaRule_dir.grxml</string>
+    <string>IncludeMassRule_dir.grxml</string>
+    <string>IncludeStiffness_dir.grxml</string>
+    <string>Parallel0_dir_assignment.grxml</string>
+    <string>Parallel1_dir_assignment.grxml</string>
+    <string>CleanPM.grxml</string>
+    <string>CleanConnected.grxml</string>
+    <string>Clean_Temp_Connect.grxml</string>
+    <string>CleanVeladded.grxml</string>
+    <string>vel1_pos.grxml</string>
+    <string>vel1_neg.grxml</string>
+    <string>vel2_pos.grxml</string>
+    <string>vel2_neg.grxml</string>
+    <string>vel3_pos.grxml</string>
+    <string>vel3_neg.grxml</string>
+    <string>vel8_pos.grxml</string>
+    <string>vel8_neg.grxml</string>
+    <string>velcw_pos.grxml</string>
+    <string>velcw_neg.grxml</string>
+    <string>velccw_pos.grxml</string>
+    <string>velccw_neg.grxml</string>
+    <string>vel_grav_pos.grxml</string>
+    <string>vel_grav_neg.grxml</string>
+  </ruleFileNames>
+  <name>BondGraph2_dir_ruleset</name>
+  <TriggerRuleNum>0</TriggerRuleNum>
+  <choiceMethod>Design</choiceMethod>
+  <interimCandidates>Unspecified</interimCandidates>
+  <finalCandidates>Unspecified</finalCandidates>
+  <recognizeSourceFiles />
+  <applySourceFiles />
+  <generationAfterNormal>Loop</generationAfterNormal>
+  <generationAfterChoice>Stop</generationAfterChoice>
+  <generationAfterCycleLimit>Stop</generationAfterCycleLimit>
+  <generationAfterNoRules>Stop</generationAfterNoRules>
+  <generationAfterTriggerRule>Stop</generationAfterTriggerRule>
+</ruleSet>

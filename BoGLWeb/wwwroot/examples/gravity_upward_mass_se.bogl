@@ -1,0 +1,45 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MT_Ground
+	x 160
+	y 60
+	modifiers {
+	}
+}
+{
+	name System_MT_Spring
+	x 160
+	y 160
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 160
+	y 260
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Gravity
+	x 290
+	y 260
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}

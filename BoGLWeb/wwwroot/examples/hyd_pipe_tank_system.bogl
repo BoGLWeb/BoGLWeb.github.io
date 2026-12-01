@@ -1,0 +1,92 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_H_Pressure_Source
+	x -340
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Fluid_Inertia
+	x -190
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Pipe_Restriction
+	x -40
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Storage_Tank
+	x 120
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Pipe_Restriction
+	x 270
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Storage_Tank
+	x 420
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Pipe_Restriction
+	x 560
+	y -200
+	modifiers {
+	}
+}
+{
+	name System_H_Reservoir
+	x 700
+	y -200
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 1
+	element2 2
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 3
+	element2 4
+}
+{
+	element1 4
+	element2 5
+}
+{
+	element1 5
+	element2 6
+}
+{
+	element1 6
+	element2 7
+}

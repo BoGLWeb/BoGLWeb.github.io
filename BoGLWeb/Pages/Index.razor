@@ -1,13 +1,16 @@
 @inject IJSRuntime JS
 @inject NavigationManager NavManager
 @inject IMessageService messageService
+@inject HttpClient Http
 @page "/"
+@using System.IO.Compression;
 @using System.Text;
 @using System.Text.RegularExpressions
 @using BoGLWeb.EditorHelper
 @using BoGLWeb.DifferentialEquationHelper
 @using BoGLWeb.Json
 @using Newtonsoft.Json
+@using Newtonsoft.Json.Linq
 
 <PageTitle>Bond Graph Lab</PageTitle>
 
@@ -21,6 +24,7 @@
     </li>
     <SubMenu title="File" Class="topMenu" Key="File">
         <span id="fileMenu"></span>
+        <MenuItem Key="setting:0" OnClick="NewSystem">New</MenuItem>
         <MenuItem Key="setting:1" OnClick="openBoGLFile">
             <label for="fileUpload" class="customFileUpload">
                 Open
@@ -59,14 +63,37 @@
                 <MenuItem Key="mt:5" OnClick='() => loadExample("moving_masses")'>Basic Mass, Spring System with Directions</MenuItem>
                 <MenuItem Key="mt:6" OnClick='() => loadExample("spring_&_damper")'>Spring and Damper with Force</MenuItem>
             </SubMenu>
+            <SubMenu Title="Velocity Direction">
+                <span id="velDirMenu"></span>
+                <MenuItem Key="vd:1" OnClick='() => loadExample("se_opposing_force_mass")'>Opposing Force Source (Se:-F)</MenuItem>
+                <MenuItem Key="vd:2" OnClick='() => loadExample("sf_opposing_velocity_spring")'>Opposing Velocity Source (Sf:-v)</MenuItem>
+                <MenuItem Key="vd:3" OnClick='() => loadExample("gravity_upward_mass_se")'>Upward Mass with Gravity (Se:-F_g)</MenuItem>
+                <MenuItem Key="vd:4" OnClick='() => loadExample("moving_masses_opposing")'>Opposing Moving Masses (v1 + v2)</MenuItem>
+                <MenuItem Key="vd:5" OnClick='() => loadExample("quarter_car_opposing_road")'>Quarter Car (Opposing Road Sf:-v)</MenuItem>
+                <MenuItem Key="vd:6" OnClick='() => loadExample("half_car_opposing_road")'>Half Car (Front +v / Rear -v)</MenuItem>
+            </SubMenu>
             <SubMenu Title="Mechanical Rotation">
                 <span id="mechRotMenu"></span>
                 <MenuItem Key="mr:1" OnClick='() => loadExample("rack_pinion")'>Rack and Pinion System</MenuItem>
                 <MenuItem Key="mr:2" OnClick='() => loadExample("motor-gear-pair")'>Motor, Shaft and Gear Pair</MenuItem>
             </SubMenu>
+            <SubMenu Title="Lever Systems">
+                <span id="leverMenu"></span>
+                <MenuItem Key="lv:1" OnClick='() => loadExample("lever_seesaw_opposite_arms")'>Seesaw Lever (-d1 / +d2)</MenuItem>
+                <MenuItem Key="lv:2" OnClick='() => loadExample("lever_numeric_advantage")'>2:1 Class-2 Lever (Numeric + Pivot)</MenuItem>
+                <MenuItem Key="lv:3" OnClick='() => loadExample("lever_three_arms_inertia")'>3-Attachment Inertial Lever</MenuItem>
+            </SubMenu>
             <SubMenu Title="Electrical">
                 <span id="elecMenu"></span>
                 <MenuItem Key="elec:1" OnClick='() => loadExample("lrc_circuit")'>LRC Circuit</MenuItem>
+            </SubMenu>
+            <SubMenu Title="Hydraulics">
+                <span id="hydraulicsMenu"></span>
+                <MenuItem Key="hyd:1" OnClick='() => loadExample("hyd_pump_relief_motor")'>Pump, Relief Valve &amp; Load</MenuItem>
+                <MenuItem Key="hyd:2" OnClick='() => loadExample("hyd_pipe_tank_system")'>Two-Tank Pipe System (I, R, C)</MenuItem>
+                <MenuItem Key="hyd:3" OnClick='() => loadExample("hyd_piston_cylinder_mass")'>Piston-Cylinder &amp; Mass-Spring-Damper</MenuItem>
+                <MenuItem Key="hyd:4" OnClick='() => loadExample("hyd_motor_pos_disp_pump")'>PM Motor &amp; Positive Disp. Pump</MenuItem>
+                <MenuItem Key="hyd:5" OnClick='() => loadExample("hyd_jack_lift")'>Hydraulic Jack &amp; Piston Lift</MenuItem>
             </SubMenu>
         </SubMenu>
         <MenuItem Key="setting:4" OnClick="reportBugs">Report Bugs</MenuItem>
@@ -126,13 +153,13 @@
                 <Panel Header="Transmission Elements" Key="3">
                     <div id="transElem" class="elementHolder"></div>
                 </Panel>
-                <Panel Header="Electrical" Key="3">
+                <Panel Header="Electrical" Key="4">
                     <div id="electrical" class="elementHolder"></div>
                 </Panel>
-                <Panel Header="Actuators" Key="3">
+                <Panel Header="Actuators" Key="5">
                     <div id="actuators" class="elementHolder"></div>
                 </Panel>
-                <Panel Header="Hydraulics" Key="3">
+                <Panel Header="Hydraulics" Key="6">
                     <div id="hydraulics" class="elementHolder"></div>
                 </Panel>
             </ChildContent>
@@ -152,20 +179,36 @@
                     Style="width:160px; margin-bottom: 15px"
                     OnSelectedItemChanged="ChangeEquationOption">
             </Select>
-            @if(stateEquationsStored.Length > 0) {
-                <p>Intermediate steps<br />coming soon!</p>
+            @if(stateEquationsStored.Length > 0 && diffIndex >= 0 && diffIndex < currentDerivations.Count) {
+                var deriv = currentDerivations[diffIndex];
+                <div id="diffeqSteps">
+                    @for (int s = 0; s < deriv.Steps.Count; s++) {
+                        var step = deriv.Steps[s];
+                        <div class="diffeq-step">
+                            <div class="diffeq-step-title">@step.Title</div>
+                            @for (int l = 0; l < step.LatexEquations.Count; l++) {
+                                <p id="@($"stepEq_{s}_{l}")" class="diffeq-step-eq"></p>
+                            }
+                        </div>
+                    }
+                </div>
                 <hr id="diffeqHR" />
-                <p id="finalEquation"></p>
-                renderEquations(new string[] { "finalEquation" }, new string[] { stateEquationsStored[diffIndex] });
+                <div id="diffeqAnswer">
+                    <p id="finalEquation"></p>
+                </div>
+            } else if (!string.IsNullOrEmpty(equationErrorMessage)) {
+                <p class="diffeq-empty">@equationErrorMessage</p>
+            } else {
+                <p class="diffeq-empty">No state equations (0 integral-causality storage elements).</p>
             }
             <div id="latexTest"></div>
         </div>
         <div id="stateVarMenu"  style="@("display: " + (currTab == "4" && !showEquations ? "flex" : "none"))">
             <Button Class="bogl_button_large" OnClick="@(() => { showEquations = true; })">Show State Equations</Button>
             <h2>State Variables</h2>
-            <div style="display: flex; flex-direction: column">
-                @foreach (var v in @equationOptions) {
-                    <span>@v</span>
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
+                @for (int v = 0; v < stateVarLatexOptions.Length; v++) {
+                    <span id="@($"stateVar_{v}")"></span>
                 }
             </div>
         </div>
@@ -188,7 +231,7 @@
             </Collapse>
         </div>
         <span class="@(tabsDisabled ? "tabsDisabled" : "tabsEnabled")">
-            <Tabs Type="@TabType.Card" OnTabClick="e => { TabChange(e); }">
+            <Tabs Type="@TabType.Card" @bind-ActiveKey="@currTab" OnTabClick="e => { TabChange(e); }">
                 <TabPane Key="1" Tab="System" Style="position: relative" ForceRender=true>
                     <div id="modifierMenu">
                         <Collapse Bordered="false" ExpandIconPosition="right" DefaultActiveKey="@(new[] { "1" })">
@@ -220,9 +263,9 @@
                                             <div style="display: flex; align-items: center;">@("Tooth Wear")</div>
                                         </Checkbox>
                                     </div>
-                                    <hr/>
+                                    <hr id="velocitySectionTopHr"/>
                                     <div>
-                                        <div style="font-size: 12px">Velocity Direction</div>
+                                        <div id="velocityDirectionLabel" style="font-size: 12px; margin-bottom: 2px;">Velocity Direction</div>
                                         <div id="velocities">
                                             <div id="clearVelocityWrapper">
                                                 <Button Disabled="@velocityDisabled" Class="bogl_button" OnClick="b => { ChangeVelocity(0); }">
@@ -230,32 +273,79 @@
                                                     <br/>Velocity
                                                 </Button>
                                             </div>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(1) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(1); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -30px; left: 17px">
-                                                <div class="arrowButton topArrow">⮢</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(1) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(1); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 0px; left: 17px">
+                                                <div class="arrowButton topArrow" title="@GetVelocityTooltip(1)">⮢</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(2) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(2); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -30px; right: 17px">
-                                                <div class="arrowButton topArrow">⮣</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(2) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(2); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 0px; right: 17px">
+                                                <div class="arrowButton topArrow" title="@GetVelocityTooltip(2)">⮣</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(3) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(3); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -4px; right: -8px">
-                                                <div class="arrowButton sideTopArrow">⮥</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(3) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(3); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 24px; right: -8px">
+                                                <div class="arrowButton sideTopArrow" title="@GetVelocityTooltip(3)">⮥</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(4) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(4); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 34px; right: -8px">
-                                                <div class="arrowButton">⮧</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(4) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(4); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; right: -8px">
+                                                <div class="arrowButton" title="@GetVelocityTooltip(4)">⮧</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(5) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(5); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; right: 12px">
-                                                <div class="arrowButton bottomArrow">⮡</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(5) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(5); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 90px; right: 12px">
+                                                <div class="arrowButton bottomArrow" title="@GetVelocityTooltip(5)">⮡</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(6) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(6); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; left: 22px">
-                                                <div class="arrowButton bottomArrow">⮠</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(6) ? "selectedVelocity " : "") + "longArrow")" OnClick="b => { ChangeVelocity(6); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 90px; left: 22px">
+                                                <div class="arrowButton bottomArrow" title="@GetVelocityTooltip(6)">⮠</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(7) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(7); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 34px; left: -8px">
-                                                <div class="arrowButton">⮦</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(7) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(7); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 62px; left: -8px">
+                                                <div class="arrowButton" title="@GetVelocityTooltip(7)">⮦</div>
                                             </Button>
-                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(8) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(8); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: -4px; left: -8px">
-                                                <div class="arrowButton sideTopArrow">⮤</div>
+                                            <Button Disabled="@velocityDisabled" Class="@((selectedVelocity.Contains(8) ? "selectedVelocity " : "") + "tallArrow")" OnClick="b => { ChangeVelocity(8); }" Type="@ButtonType.Text" Size="@ButtonSize.Large" Style="top: 24px; left: -8px">
+                                                <div class="arrowButton sideTopArrow" title="@GetVelocityTooltip(8)">⮤</div>
                                             </Button>
                                         </div>
+                                        <div id="velocitySignHint">@GetActiveVelocityReadout()</div>
                                     </div>
+                                    <hr id="velocitySectionBottomHr"/>
+                                    <div id="referenceFrameSection" title="Global coordinate frame (+x, +y, +theta) and optional 24px grid snap">
+                                        <div style="font-size: 12px; margin-bottom: 3px;">Positive Axes</div>
+                                        <div id="axisButtonsRow">
+                                            <button type="button" id="vfToggleX" class="@("vfBtn" + (vfXPositiveRight ? "" : " vfFlipped"))" title="Toggle +x axis right/left" @onclick='() => ToggleFrameAxis("x")'>
+                                                @(vfXPositiveRight ? "+x →" : "+x ←")
+                                            </button>
+                                            <button type="button" id="vfToggleY" class="@("vfBtn" + (vfYPositiveUp ? "" : " vfFlipped"))" title="Toggle +y axis up/down" @onclick='() => ToggleFrameAxis("y")'>
+                                                @(vfYPositiveUp ? "+y ↑" : "+y ↓")
+                                            </button>
+                                            <button type="button" id="vfToggleRot" class="@("vfBtn" + (vfRotPositiveCCW ? "" : " vfFlipped"))" title="Toggle +theta rotation CCW/CW" @onclick='() => ToggleFrameAxis("rot")'>
+                                                @(vfRotPositiveCCW ? "+θ ↺" : "+θ ↻")
+                                            </button>
+                                        </div>
+                                        <div id="vfToggleGrid" title="Toggle optional 24px snap-to-grid overlay">
+                                            <Checkbox Checked="@snapToGridEnabled" OnChange="b => SetGridSnap(b)">
+                                                <span>Grid</span>
+                                            </Checkbox>
+                                        </div>
+                                    </div>
+                                    @if (leverPanelVisible) {
+                                        <hr/>
+                                        <div id="leverArmSection">
+                                            <div style="font-size: 12px; font-weight: 600;">@leverPanelTitle</div>
+                                            @if (leverPanelMode == "bond") {
+                                                <div class="leverHint">Beam Offset: @(leverOffsetPx >= 0 ? "+" : "")@leverOffsetPx px</div>
+                                                <input id="leverOffsetSlider" type="range" min="-70" max="70" value="@leverOffsetPx" @oninput="OnLeverSliderInput" />
+                                                <label class="leverHint" for="leverArmInput">Arm / Modulus</label>
+                                                <input id="leverArmInput" type="text" value="@leverArmInput" @oninput="OnLeverArmTextInput" placeholder="d1 or 0.5" />
+                                                <div class="leverBtnRow">
+                                                    <button type="button" id="leverFlipSideBtn" class="vfBtn" title="Flip side of pivot (+/-)" @onclick="FlipLeverArmSide">Flip +/-</button>
+                                                    <button type="button" id="leverPivotBtn" class="vfBtn" title="Attach at pivot (0)" @onclick="SnapLeverArmToPivot">Pivot (0)</button>
+                                                </div>
+                                            } else {
+                                                <div class="leverHint">Click an attachment to edit:</div>
+                                                <div class="leverArmList">
+                                                    @foreach (var arm in leverAllArms) {
+                                                        <button type="button" class="vfBtn leverArmRowBtn" @onclick="() => SelectLeverAttachment(arm.sourceId, arm.targetId)">
+                                                            <span>@arm.label</span>
+                                                            <span style="font-family: monospace;">@(string.IsNullOrEmpty(arm.armText) ? $"{arm.offsetPx}px" : (arm.armText == "0" || arm.armText.StartsWith("-") ? arm.armText : "+" + arm.armText))</span>
+                                                        </button>
+                                                    }
+                                                </div>
+                                            }
+                                        </div>
+                                    }
                                 </Panel>
                             </ChildContent>
                             <ExpandIconTemplate>
@@ -289,7 +379,7 @@
                             DefaultValue="@(0)"
                             ValueName="@nameof(Option.value)"
                             LabelName="@nameof(Option.label)"
-                            Style="width:120px"
+                            Style="width:240px"
                             OnSelectedItemChanged="ChangeCausalOption">
                     </Select>
                     <div id="causalBG"></div>
@@ -330,12 +420,15 @@
     }
     <Modal Title="Share SystemDiagram URL" Footer="@urlFooter" Visible="@urlModalVisible" OnCancel="@closeUrlModal">
     <div style="display: flex">
-        <Input style="margin-right: 10px" DefaultValue="@url" TValue="string" ReadOnly/>
+        <Input Id="shareUrlInput" style="margin-right: 10px" Value="@url" TValue="string" ReadOnly/>
         <Button @onclick="copyUrl"><Icon Type="copy" Theme="outline"/> Copy Link</Button>
     </div>
 </Modal>
 <Modal Title="Confirm Deleting Many Items" Visible="@confirmDeleteModalVisible" OnOk="@handleDeleteOk" OnCancel="@handleDeleteCancel">
     <p>You are about to delete many items. Please confirm that this is what you want to do. You can disable this warning in the help menu.</p>
+</Modal>
+<Modal Title="@clearConfirmTitle" Visible="@confirmClearModalVisible" OkText="@clearConfirmOkText" CancelText="@("Cancel")" OnOk="@handleConfirmClearOk" OnCancel="@handleConfirmClearCancel">
+    <p>@clearConfirmMessage</p>
 </Modal>
 </body>
 
@@ -354,20 +447,63 @@
     static bool disableRedo = true;
     static int diffIndex = 0;
 
+    static bool vfXPositiveRight = true;
+    static bool vfYPositiveUp = true;
+    static bool vfRotPositiveCCW = true;
+    bool snapToGridEnabled = false;
+
+    public sealed class LeverArmSummary {
+        public int sourceId { get; set; }
+        public int targetId { get; set; }
+        public string label { get; set; } = "";
+        public int offsetPx { get; set; }
+        public string armText { get; set; } = "";
+    }
+
+    public sealed class LeverArmUiPayload {
+        public bool visible { get; set; }
+        public string mode { get; set; } = "";
+        public string title { get; set; } = "";
+        public int sourceId { get; set; }
+        public int targetId { get; set; }
+        public int offsetPx { get; set; }
+        public string armText { get; set; } = "";
+        public List<LeverArmSummary> allArms { get; set; } = new();
+    }
+
+    static bool leverPanelVisible = false;
+    static string leverPanelMode = "";
+    static string leverPanelTitle = "";
+    static int leverOffsetPx = 0;
+    static string leverArmInput = "";
+    static List<LeverArmSummary> leverAllArms = new();
+
     List<Option> causalSwitchOptions = new List<Option> { };
     int selectedCausalOption;
     List<string> causalOptions = new();
+    List<BondGraph> causalGraphs = new();
+    List<CausalBondGraphOption> causalOptionDetails = new();
+    readonly HashSet<int> preparedCausalOptions = new();
+    BondGraph? latestSimplifiedBG;
+    LayoutOrientation latestOrientation = LayoutOrientation.Horizontal;
+    bool latestFlowLeftToRight = true;
+    bool latestFlowBottomToTop = false;
+    int maxIntegralStatesInRun = 0;
     static string[] equationOptions = new string[] { };
     List<Option> equationSwitchOptions = new List<Option> { };
     int selectedEquation;
     static double zoomValue = 100;
     static List<int> selectedVelocity = new List<int> { };
     static bool velocityDisabled = true;
+    static string velocitySelectionKind = "mixed"; // "rotary" | "bond" | "element" | "mixed"
     string currTab = "1";
     static bool isSelecting = false;
     static bool hasCopiedSelection = false;
     static bool showEquations = false;
     string[] stateEquationsStored = new string[] { };
+    string[] stateVarLatexOptions = new string[] { };
+    IReadOnlyList<EquationDerivation> currentDerivations = Array.Empty<EquationDerivation>();
+    string equationErrorMessage = "";
 
     public Index() {
         app = this;
@@ -462,7 +598,61 @@
     public async void Clear() {
         var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
         await module.InvokeVoidAsync("closeMenu", "Edit");
-        await module.InvokeVoidAsync("clear");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (!hasExisting) {
+            await messageService.Info("System diagram is already empty.");
+            return;
+        }
+        ShowClearConfirmation(
+            "clear",
+            "Clear System Diagram & Bond Graphs",
+            "Clearing the system diagram will clear all elements on the canvas along with all generated bond graphs and state equations. Do you want to continue?",
+            "Clear");
+    }
+
+    // new system command
+    public async void NewSystem() {
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("closeMenu", "File");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (!hasExisting) {
+            await module.InvokeVoidAsync("clearBondGraphs");
+            ResetBondGraphState();
+            base.StateHasChanged();
+            await messageService.Info("Canvas is ready for a new system.");
+            return;
+        }
+        ShowClearConfirmation(
+            "new",
+            "Create New System",
+            "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs to create a new system?",
+            "Clear & New");
+    }
+
+    private void ResetBondGraphState() {
+        tabsDisabled = true;
+        currTab = "1";
+        causalOptions.Clear();
+        causalGraphs.Clear();
+        causalOptionDetails.Clear();
+        preparedCausalOptions.Clear();
+        causalSwitchOptions = new List<Option>();
+        latestSimplifiedBG = null;
+        maxIntegralStatesInRun = 0;
+        stateEquationsStored = Array.Empty<string>();
+        stateVarLatexOptions = Array.Empty<string>();
+        currentDerivations = Array.Empty<EquationDerivation>();
+        equationOptions = Array.Empty<string>();
+        equationSwitchOptions = new List<Option>();
+        equationErrorMessage = "";
+        selectedCausalOption = 0;
+        selectedEquation = 0;
+        diffIndex = 0;
+        showEquations = false;
+        leverPanelVisible = false;
+        EditStackHandler.undoRedoHandler.ResetBondGraphs(new BondGraph(), new BondGraph(), new BondGraph());
+        disableRedo = !EditStackHandler.undoRedoHandler.CanDo(1, false);
+        disableUndo = !EditStackHandler.undoRedoHandler.CanDo(1, true);
     }
 
     [JSInvokable]
@@ -609,6 +799,35 @@
         await module.InvokeVoidAsync("renderEquations", ids, eqStrings);
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (currTab != "4") {
+            return;
+        }
+        List<string> ids = new();
+        List<string> eqs = new();
+        if (showEquations && stateEquationsStored.Length > 0 && diffIndex >= 0 && diffIndex < currentDerivations.Count) {
+            var deriv = currentDerivations[diffIndex];
+            for (int s = 0; s < deriv.Steps.Count; s++) {
+                var step = deriv.Steps[s];
+                for (int l = 0; l < step.LatexEquations.Count; l++) {
+                    ids.Add($"stepEq_{s}_{l}");
+                    eqs.Add(step.LatexEquations[l]);
+                }
+            }
+            ids.Add("finalEquation");
+            eqs.Add(stateEquationsStored[diffIndex]);
+        } else if (!showEquations && stateVarLatexOptions.Length > 0) {
+            for (int v = 0; v < stateVarLatexOptions.Length; v++) {
+                ids.Add($"stateVar_{v}");
+                eqs.Add(stateVarLatexOptions[v]);
+            }
+        }
+        if (ids.Count > 0) {
+            var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+            await module.InvokeVoidAsync("renderEquations", ids.ToArray(), eqs.ToArray());
+        }
+    }
+
     [JSInvokable]
     // set whether something in the graph is being selected
     public static void SetIsSelecting(bool value) {
@@ -640,9 +859,15 @@
         app?.StateHasChanged();
     }
 
+    [JSInvokable]
+    // set whether the selected target is a rotary pivot, attachment bond, or translational body
+    public static void SetVelocityContext(string selectionKind) {
+        Index.velocitySelectionKind = string.IsNullOrEmpty(selectionKind) ? "mixed" : selectionKind;
+        app?.StateHasChanged();
+    }
+
     // change the velocity in the frontend
-    public async void ChangeVelocity(int velocity) {
-        Index.selectedVelocity = new List<int> { velocity };
+    public async Task ChangeVelocity(int velocity) {
         var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
         await module.InvokeVoidAsync("setVelocity", velocity);
         app?.StateHasChanged();
@@ -727,49 +952,186 @@
 
     // changes which state equation is being displayed in the causal bond graph tab
     private async void ChangeEquationOption(Option selection) {
+        if (selection == null) return;
         diffIndex = selection.value;
+    }
+
+    [JSInvokable]
+    public static void SetLeverArmState(string json) {
+        var payload = JsonConvert.DeserializeObject<LeverArmUiPayload>(json);
+        if (payload == null || !payload.visible) {
+            leverPanelVisible = false;
+            leverPanelMode = "";
+            leverPanelTitle = "";
+            leverOffsetPx = 0;
+            leverArmInput = "";
+            leverAllArms = new();
+        } else {
+            leverPanelVisible = true;
+            leverPanelMode = payload.mode ?? "";
+            leverPanelTitle = payload.title ?? "Lever Arms";
+            leverOffsetPx = payload.offsetPx;
+            leverArmInput = payload.armText ?? "";
+            leverAllArms = payload.allArms ?? new();
+        }
+        app?.StateHasChanged();
+    }
+
+    private async Task OnLeverSliderInput(ChangeEventArgs e) {
+        if (int.TryParse(e.Value?.ToString(), out int off)) {
+            leverOffsetPx = off;
+            var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+            await module.InvokeVoidAsync("updateSelectedLeverBond", off, (string?)null);
+        }
+    }
+
+    private async Task OnLeverArmTextInput(ChangeEventArgs e) {
+        string val = e.Value?.ToString() ?? "";
+        leverArmInput = val;
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("updateSelectedLeverBond", (int?)null, val);
+    }
+
+    private async Task FlipLeverArmSide() {
+        int newOff = leverOffsetPx == 0 ? 36 : -leverOffsetPx;
+        string trimmed = leverArmInput.Trim();
+        string flippedArm = trimmed == "0" || string.IsNullOrEmpty(trimmed)
+            ? (newOff < 0 ? "-d1" : "d1")
+            : (trimmed.StartsWith("-", StringComparison.Ordinal) ? trimmed[1..] : "-" + trimmed);
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("updateSelectedLeverBond", newOff, flippedArm);
+    }
+
+    private async Task SnapLeverArmToPivot() {
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("updateSelectedLeverBond", 0, "0");
+    }
+
+    private async Task SelectLeverAttachment(int sourceId, int targetId) {
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("selectLeverBond", sourceId, targetId);
+    }
+
+    [JSInvokable]
+    public static void SetReferenceFrameFromJS(bool xPosRight, bool yPosUp, bool rotPosCCW) {
+        vfXPositiveRight = xPosRight;
+        vfYPositiveUp = yPosUp;
+        vfRotPositiveCCW = rotPosCCW;
+        app?.StateHasChanged();
+    }
+
+    private async Task ToggleFrameAxis(string axis) {
+        switch (axis) {
+            case "x": vfXPositiveRight = !vfXPositiveRight; break;
+            case "y": vfYPositiveUp = !vfYPositiveUp; break;
+            case "rot": vfRotPositiveCCW = !vfRotPositiveCCW; break;
+        }
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("setReferenceFrame", vfXPositiveRight, vfYPositiveUp, vfRotPositiveCCW);
+        base.StateHasChanged();
+    }
+
+    private async Task SetGridSnap(bool enabled) {
+        snapToGridEnabled = enabled;
+        var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
+        await module.InvokeVoidAsync("setSnapToGrid", snapToGridEnabled);
+        base.StateHasChanged();
+    }
+
+    private static string GetVelocityTooltip(int velId) {
+        VelocityFrame frame = new(vfXPositiveRight, vfYPositiveUp, vfRotPositiveCCW);
+        string transAxis = VelocityFrame.GetVelocityAxis(velId, isRotational: false);
+        int transSign = frame.GetVelocitySign(velId, isRotational: false);
+        int rotSign = frame.GetVelocitySign(velId, isRotational: true);
+        string dirLabel = velId switch {
+            1 or 6 => "Left",
+            2 or 5 => "Right",
+            3 or 8 => "Up",
+            4 or 7 => "Down",
+            _ => ""
+        };
+        string rotLabel = (velId % 2) == 1 ? "CCW" : "CW";
+        string tSignStr = transSign > 0 ? "+" : "-";
+        string rSignStr = rotSign > 0 ? "+" : "-";
+        if (velocitySelectionKind == "rotary") {
+            return $"Pivot ω: {rotLabel} ({rSignStr}θ)";
+        }
+        if (velocitySelectionKind is "bond" or "element") {
+            string prefix = velocitySelectionKind == "bond" ? "Port v: " : "";
+            return $"{prefix}{dirLabel} ({tSignStr}{transAxis})";
+        }
+        return $"{dirLabel} ({tSignStr}{transAxis}) / {rotLabel} ({rSignStr}θ)";
+    }
+
+    private static string GetActiveVelocityReadout() {
+        if (velocityDisabled || selectedVelocity.Count == 0) {
+            return "";
+        }
+        if (selectedVelocity.Count > 1) {
+            return "Multiple arrows";
+        }
+        int id = selectedVelocity[0];
+        if (id is < 1 or > 8) {
+            return velocitySelectionKind == "rotary"
+                ? $"Pivot: Auto (+θ {(vfRotPositiveCCW ? "↺" : "↻")})"
+                : velocitySelectionKind == "bond"
+                    ? "Port: Auto (follow axis)"
+                    : "Auto (+1 default)";
+        }
+        return GetVelocityTooltip(id);
+    }
+
+    private void EnsureCausalOptionPrepared(int idx) {
+        if (idx < 0 || idx >= causalGraphs.Count || preparedCausalOptions.Contains(idx)) {
+            return;
+        }
+        BondGraph g = causalGraphs[idx];
+        new BondGraph.BondGraphWrapper(g).AssignBondLabels();
+        if (latestSimplifiedBG != null) {
+            BondGraphEmbedder.InheritLayout(g, latestSimplifiedBG, latestOrientation, latestFlowLeftToRight, latestFlowBottomToTop);
+        }
+        causalOptions[idx] = g.convertToJson();
+        preparedCausalOptions.Add(idx);
     }
 
     // changes which causal bond graph is being displayed
     private async void ChangeCausalOption(Option selection) {
+        if (selection == null) return;
+        EnsureCausalOptionPrepared(selection.value);
         var module = await JS.InvokeAsync<IJSObjectReference>("backendManager.getBackendManager");
         await module.InvokeVoidAsync("displayCausalBondGraphOption", causalOptions, selection.value);
+        if (selection.value >= 0 && selection.value < causalGraphs.Count) {
+            UpdateStateEquations(causalGraphs[selection.value], selection.value);
+        }
         showEquations = false;
+        base.StateHasChanged();
     }
 
     private readonly List<string> ruleNames = new();
-    private readonly double totalRules = 19.0;
+    private double totalRules = 34.0;
     private string fileToLoad = "";
     private double loadPercent = 0;
 
     // initializes the page
     protected override async Task OnInitializedAsync() {
-        // loads rulesets
+        // Loads the 15 streamlined V2 rulesets
         allRulesLoaded = false;
-        ruleNames.Add("BondGraphRuleset"); //58
-        ruleNames.Add("SimplificationRuleset"); //28
-        ruleNames.Add("DirRuleset"); //5
-        ruleNames.Add("newDirectionRuleSet_2"); //17
-        ruleNames.Add("DirRuleset3"); //4
-        ruleNames.Add("Simplification2"); //32
-        ruleNames.Add("NewCausalityMethodRuleset"); //6
-        ruleNames.Add("NewCausalityMethodRuleset_2"); //4
-        ruleNames.Add("NewCausalityMethodRuleset_3"); //2
-        ruleNames.Add("INVDMarkerRules"); //6
-        ruleNames.Add("INVDMarkerRules_2"); //0?
-        ruleNames.Add("CalibrationNewRuleset"); //12
-        ruleNames.Add("CalibrationNewRuleset_2"); //0?
-        ruleNames.Add("RFlagCleanRuleset"); //1
-        ruleNames.Add("ICFixTotalRuleset"); //12
-        ruleNames.Add("TransformerFlipRuleset"); //1
-        ruleNames.Add("TransformerFlipRuleset2"); //1
-        ruleNames.Add("Clean23Ruleset"); //4
-        ruleNames.Add("BeforeBG-VerifyDirRuleSet"); //8
+        RuleSetMap.getInstance().SetHttpClient(Http);
+        ruleNames.AddRange(RuleSetMap.NewRuleNames);
+        totalRules = ruleNames.Count;
 
+        await RuleSetMap.getInstance().PrefetchRuleSetsAsync(ruleNames, maxConcurrency: 8);
+        loadPercent = 50.0;
+        base.StateHasChanged();
+
+        int idx = 0;
         foreach (string str in ruleNames) {
             await RuleSetMap.getInstance().loadRuleSet(str);
-            loadPercent = Math.Floor((RuleSetMap.getInstance().getNumRules() / totalRules) * 100.0);
-            base.StateHasChanged();
+            idx++;
+            if (idx % 6 == 0 || idx == ruleNames.Count) {
+                loadPercent = 50.0 + Math.Floor((RuleSetMap.getInstance().getNumRules() / totalRules) * 50.0);
+                base.StateHasChanged();
+            }
         }
 
         allRulesLoaded = true;
@@ -794,7 +1156,7 @@
         SystemDiagram? sysDiagram;
         BondGraph bondGraph;
         BondGraph item2;
-        List<BondGraph> causal;
+        BondGraphGenerationResult genResult;
 
         try {
             sysDiagram = SystemDiagram.generateSystemDiagramFromJSON(file.ToString());
@@ -802,11 +1164,10 @@
                 throw new ArgumentException("System diagram is disconnected.");
             }
             Console.WriteLine("System diagram is connected.");
-            (bondGraph, item2, causal) = BondGraphFactory.generateBondGraphs(SystemDiagram.generateSystemDiagramFromXML(sysDiagram.generateBoGLString()).convertToDesignGraph());
-            //StateEquationSet set = new(causal[0]);
-            //stateEquationsInitial = set.GetInitialEquations();
-            //stateEquationsFinal = set.GetFinalEquations();
-            //Console.WriteLine(string.Join(", ", stateEquationsFinal));
+            genResult = BondGraphFactory.generateBondGraphsWithDetails(
+                SystemDiagram.generateSystemDiagramFromXML(sysDiagram.generateBoGLString()).convertToDesignGraph());
+            bondGraph = genResult.UnsimplifiedBG;
+            item2 = genResult.SimplifiedBG;
         } catch (ArgumentException e) {
             errorVisible = true;
             generatingBondGraph = false;
@@ -831,10 +1192,13 @@
         // Step 2: Unsimplified Graph Layout
         // Orthogonal grid embedding preserving symmetric diamond topology for parallel loops.
         BondGraphEmbedder unsimplifiedEmbedder = new(bondGraph, orientation, flowLeftToRight, flowBottomToTop);
+        int unsimpIter = 0;
         while (!unsimplifiedEmbedder.isOptimized()) {
-            base.StateHasChanged();
-            await Task.Delay(1);
             unsimplifiedEmbedder.embedBondGraph();
+            if (++unsimpIter % 20 == 0) {
+                base.StateHasChanged();
+                await Task.Delay(1);
+            }
         }
         var unsimplified = unsimplifiedEmbedder.getBondGraph();
         generateProgress = 50.0;
@@ -842,46 +1206,64 @@
         // Step 3: Simplified Graph Layout
         // Solves canonical coordinates with compact bond lengths and orthogonal multi-leaf collision avoidance.
         BondGraphEmbedder simplifiedEmbedder = new(item2, orientation, flowLeftToRight, flowBottomToTop);
+        int simpIter = 0;
         while (!simplifiedEmbedder.isOptimized()) {
-            base.StateHasChanged();
-            await Task.Delay(1);
             simplifiedEmbedder.embedBondGraph();
+            if (++simpIter % 20 == 0) {
+                base.StateHasChanged();
+                await Task.Delay(1);
+            }
         }
         var simplified = simplifiedEmbedder.getBondGraph();
         generateProgress = 75.0;
 
-        // Step 4: Causal Bond Graph Derivation & Coordinate Inheritance
-        // Directly inherits the (X, Y) coordinates already solved for the simplified graph to prevent
-        // independent force-directed drift or diagonal starbursting, while overlaying causal strokes orthogonally.
+        // Step 4: Causal Bond Graph Derivation & Lazy Coordinate Inheritance
+        // Coordinates & labels are computed immediately for the default option and lazily when switching options.
         causalOptions.Clear();
-        foreach (BondGraph g in causal) {
-            BondGraph.BondGraphWrapper wrapper = new(g);
-            wrapper.AssignBondLabels();
-            BondGraphEmbedder.InheritLayout(g, simplified, orientation, flowLeftToRight, flowBottomToTop);
-            causalOptions.Add(g.convertToJson());
+        causalGraphs.Clear();
+        causalOptionDetails.Clear();
+        preparedCausalOptions.Clear();
+        latestSimplifiedBG = simplified;
+        latestOrientation = orientation;
+        latestFlowLeftToRight = flowLeftToRight;
+        latestFlowBottomToTop = flowBottomToTop;
+        maxIntegralStatesInRun = genResult.MaxIntegralStates;
+        foreach (CausalBondGraphOption opt in genResult.CausalOptions) {
+            causalOptionDetails.Add(opt);
+            causalGraphs.Add(opt.Graph);
+            causalOptions.Add(string.Empty);
         }
         generateProgress = 100.0;
 
-        // resets backend bond graphs and prints state equations
-        // TODO: find global variable storing equations in Index and replace with StateEquationSet object/methods.
-        EditStackHandler.undoRedoHandler.ResetBondGraphs(bondGraph, item2, causal[0]);
-        try {
-            stateEquationsStored = (new string[] { }).Concat(new StateEquationSet(EditStackHandler.undoRedoHandler.GetBondGraph(4)).GetFinalEquations()).ToArray();
-        } catch(Exception e) {
-            Console.WriteLine(e.Message);
-            Console.WriteLine(e.StackTrace);
-            stateEquationsStored = new string[] { };
+        // resets backend bond graphs and computes state equations + step-by-step derivations
+        int defaultCausalIdx = 0;
+        for (int i = 0; i < causalGraphs.Count; i++) {
+            if (!causalOptionDetails[i].IsMaxIntegral) {
+                continue;
+            }
+            EnsureCausalOptionPrepared(i);
+            try {
+                _ = new StateEquationSet(causalGraphs[i]);
+                defaultCausalIdx = i;
+                break;
+            } catch { }
         }
-        equationOptions = stateEquationsStored.Select(e => e.Substring(0, e.IndexOf("="))).ToArray();
-        equationSwitchOptions = Enumerable.Range(0, equationOptions.Length).ToList().Select(i => { 
-            return new Option { label = "Equation for " + equationOptions[i], value = i }; 
-        }).ToList();
+        EnsureCausalOptionPrepared(defaultCausalIdx);
+        selectedCausalOption = defaultCausalIdx;
+        EditStackHandler.undoRedoHandler.ResetBondGraphs(bondGraph, item2, causalGraphs[defaultCausalIdx]);
+        UpdateStateEquations(EditStackHandler.undoRedoHandler.GetBondGraph(4), defaultCausalIdx);
 
         // displays the bond graphs on the canvas
         await module.InvokeVoidAsync("displayUnsimplifiedBondGraph", unsimplified.convertToJson());
         await module.InvokeVoidAsync("displaySimplifiedBondGraph", simplified.convertToJson());
-        await module.InvokeVoidAsync("displayCausalBondGraphOption", causalOptions, 0);
-        causalSwitchOptions = Enumerable.Range(0, causalOptions.Count).ToList().Select(i => { return new Option { label = "Option " + (i + 1), value = i }; }).ToList();
+        await module.InvokeVoidAsync("displayCausalBondGraphOption", causalOptions, defaultCausalIdx);
+        causalSwitchOptions = Enumerable.Range(0, causalOptions.Count).Select(i => {
+            var opt = causalOptionDetails[i];
+            string lbl = !opt.IsMaxIntegral
+                ? $"Option {i + 1} (fewer states: {opt.IntegralStateCount}/{maxIntegralStatesInRun})"
+                : $"Option {i + 1}";
+            return new Option { label = lbl, value = i };
+        }).ToList();
         generatingBondGraph = false;
         tabsDisabled = false;
         zoomValue = initZoom;
@@ -889,21 +1271,156 @@
         await messageService.Success("Bond Graphs Successfully Generated.");
     }
 
+    private void UpdateStateEquations(BondGraph causalGraph, int optionIndex = -1) {
+        diffIndex = 0;
+        selectedEquation = 0;
+        equationErrorMessage = "";
+        if (optionIndex >= 0 && optionIndex < causalOptionDetails.Count) {
+            var opt = causalOptionDetails[optionIndex];
+            if (!opt.IsMaxIntegral) {
+                currentDerivations = Array.Empty<EquationDerivation>();
+                stateEquationsStored = Array.Empty<string>();
+                stateVarLatexOptions = Array.Empty<string>();
+                equationOptions = Array.Empty<string>();
+                equationSwitchOptions = new List<Option>();
+                equationErrorMessage = $"Non-preferred causal assignment ({opt.IntegralStateCount} of {maxIntegralStatesInRun} integral states). State equations are omitted because maximum integral causality was not achieved.";
+                return;
+            }
+        }
+        try {
+            StateEquationSet set = new(causalGraph);
+            currentDerivations = set.GetDerivations();
+            stateEquationsStored = set.GetFinalEquations();
+            stateVarLatexOptions = set.GetStateVariableLatex().Select(v => v + "'").ToArray();
+            equationOptions = set.GetStateVariableNames().Select(v => v + "'").ToArray();
+        } catch (Exception e) {
+            Console.WriteLine(e.Message);
+            Console.WriteLine(e.StackTrace);
+            currentDerivations = Array.Empty<EquationDerivation>();
+            stateEquationsStored = Array.Empty<string>();
+            stateVarLatexOptions = Array.Empty<string>();
+            equationOptions = Array.Empty<string>();
+            equationErrorMessage = e.Message;
+        }
+        equationSwitchOptions = Enumerable.Range(0, equationOptions.Length).ToList().Select(i => {
+            return new Option { label = "Equation for " + equationOptions[i], value = i };
+        }).ToList();
+    }
+
+    private static bool confirmClearModalVisible = false;
+    private static string clearConfirmTitle = "Clear Existing System?";
+    private static string clearConfirmMessage = "";
+    private static string clearConfirmOkText = "Clear";
+    private static string pendingClearAction = "";
+    private static string? pendingExampleFilename = null;
+    private static string? pendingSystemJsonToLoad = null;
+
+    private static void ShowClearConfirmation(string action, string title, string message, string okText) {
+        pendingClearAction = action;
+        clearConfirmTitle = title;
+        clearConfirmMessage = message;
+        clearConfirmOkText = okText;
+        confirmClearModalVisible = true;
+        app?.StateHasChanged();
+    }
+
+    [JSInvokable]
+    public static void RequestClearBeforeLoadJson(string json) {
+        pendingSystemJsonToLoad = json;
+        pendingExampleFilename = null;
+        ShowClearConfirmation(
+            "open",
+            "Open System Diagram",
+            "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs before opening this file?",
+            "Clear & Open");
+    }
+
+    [JSInvokable]
+    public static void ResetBondGraphStateFromJS() {
+        app?.ResetBondGraphState();
+        app?.StateHasChanged();
+    }
+
+    private async Task handleConfirmClearOk() {
+        confirmClearModalVisible = false;
+        string action = pendingClearAction;
+        string? exampleToLoad = pendingExampleFilename;
+        string? jsonToLoad = pendingSystemJsonToLoad;
+        pendingClearAction = "";
+        pendingExampleFilename = null;
+        pendingSystemJsonToLoad = null;
+
+        var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
+        await module.InvokeVoidAsync("clear");
+        ResetBondGraphState();
+        base.StateHasChanged();
+
+        if (action == "clear") {
+            await messageService.Info("System diagram and all bond graphs have been cleared.");
+        } else if (action == "new") {
+            await messageService.Info("Canvas and all bond graphs cleared for a new system.");
+        } else if (action == "example" && !string.IsNullOrEmpty(exampleToLoad)) {
+            await ExecuteLoadExampleAsync(exampleToLoad);
+            await messageService.Info("Canvas and all bond graphs cleared. Loaded example.");
+        } else if (action == "open" && !string.IsNullOrEmpty(jsonToLoad)) {
+            await module.InvokeVoidAsync("loadSystemDiagram", jsonToLoad);
+            base.StateHasChanged();
+            await messageService.Info("Canvas and all bond graphs cleared. Opened system diagram.");
+        }
+    }
+
+    private void handleConfirmClearCancel() {
+        confirmClearModalVisible = false;
+        pendingClearAction = "";
+        pendingExampleFilename = null;
+        pendingSystemJsonToLoad = null;
+        base.StateHasChanged();
+    }
+
     /// <summary>
     /// Loads a file in the example directory
     /// </summary>
     /// <param name="filename">The name of the example file without .bogl</param>
     private async void loadExample(string filename) {
+        var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
+        await module.InvokeVoidAsync("closeMenu", "Help");
+        bool hasExisting = !tabsDisabled || await module.InvokeAsync<bool>("hasExistingWork");
+        if (hasExisting) {
+            pendingExampleFilename = filename;
+            pendingSystemJsonToLoad = null;
+            ShowClearConfirmation(
+                "example",
+                "Load Example System",
+                "An existing system diagram or bond graph is present. Clear the canvas and all bond graphs before loading this example?",
+                "Clear & Load");
+            return;
+        }
+        await ExecuteLoadExampleAsync(filename);
+    }
+
+    private async Task ExecuteLoadExampleAsync(string filename) {
         string xmlString = "";
 
-        HttpClient client = new HttpClient();
-        HttpResponseMessage exampleResponse = await client.GetAsync("https://boglweb.github.io/rules-and-examples/examples/" + filename + ".bogl");
-        xmlString = await exampleResponse.Content.ReadAsStringAsync();
+        try {
+            HttpResponseMessage localResp = await Http.GetAsync("examples/" + filename + ".bogl");
+            if (localResp.IsSuccessStatusCode) {
+                xmlString = await localResp.Content.ReadAsStringAsync();
+            }
+        } catch { }
+
+        if (string.IsNullOrWhiteSpace(xmlString)) {
+            using HttpClient client = new HttpClient();
+            HttpResponseMessage exampleResponse = await client.GetAsync("https://boglweb.github.io/rules-and-examples/examples/" + filename + ".bogl");
+            xmlString = await exampleResponse.Content.ReadAsStringAsync();
+        }
+
         SystemDiagram sysDiagram = SystemDiagram.generateSystemDiagramFromXML(xmlString);
 
         var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
-        await module.InvokeVoidAsync("closeMenu", "Help");
+        await module.InvokeVoidAsync("clearBondGraphs");
+        ResetBondGraphState();
         await module.InvokeVoidAsync("loadSystemDiagram", sysDiagram.convertToJson());
+        base.StateHasChanged();
     }
 
     private static string errorMessage = "";
@@ -932,12 +1449,9 @@
         }
     }
 
-    // turns a string into a Stream
+    // turns a string into a UTF-8 Stream so symbols (Greek letters, hyphens, etc.) never corrupt
     private Stream getFileStream(string fileData) {
-        var testData = fileData;
-        var fileStream = new MemoryStream(Encoding.ASCII.GetBytes(testData));
-
-        return fileStream;
+        return new MemoryStream(Encoding.UTF8.GetBytes(fileData));
     }
 
     // saves the system diagram to the user's file system
@@ -1020,78 +1534,113 @@
         base.StateHasChanged();
     }
 
-    // converts the system diagram to a url
+    // converts the system diagram to a lossless, URL-safe compressed ?q= link preserving Phase 2-4 data
     private async void generateUrl() {
-        // get information from backend
         var module = await JS.InvokeAsync<IJSObjectReference>("window.backendManager.getBackendManager");
         await module.InvokeVoidAsync("closeMenu", "File");
         var generatedUrl = await module.InvokeAsync<object>("generateURL");
-        string jsonStr = generatedUrl.ToString() ?? string.Empty;
+        string jsonStr = generatedUrl?.ToString() ?? string.Empty;
         Root? deSerializedJson = JsonConvert.DeserializeObject<Root>(jsonStr);
-        if (deSerializedJson != null) {
-            jsonStr = deSerializedJson.generateUrl();
-        } else {
-            await messageService.Error("Invalid URL Generated");
+        if (deSerializedJson == null || deSerializedJson.elements == null || deSerializedJson.elements.Count == 0) {
+            await messageService.Error("Cannot generate a URL for an empty system diagram.");
+            return;
         }
 
-        // processes json into url
-        Regex elementName = new Regex("\"elements\":");
-        Regex typeName = new Regex("\"type\":");
-        Regex xName = new Regex("\"x\":");
-        Regex yName = new Regex("\"y\":");
-        Regex velocityName = new Regex("\"velocity\":");
-        Regex sourceName = new Regex("\"source\":");
-        Regex idName = new Regex("\"id\":");
-        Regex modifiersName = new Regex("\"modifiers\":");
-        Regex targetName = new Regex("\"target\":");
-        Regex bondsName = new Regex("\"bonds\"");
+        // Build extensible payload preserving both core fields and any future custom fields via ExtraData
+        JArray elArr = new();
+        foreach (var e in deSerializedJson.elements) {
+            JObject elObj = new() {
+                ["id"] = e.id,
+                ["x"] = Math.Round(e.x, 1),
+                ["y"] = Math.Round(e.y, 1),
+                ["modifiers"] = e.modifiers != null ? JToken.FromObject(e.modifiers) : new JArray(),
+                ["velocity"] = e.velocity,
+                ["type"] = e.type
+            };
+            if (e.ExtraData != null) {
+                foreach (var kv in e.ExtraData) {
+                    if (!elObj.ContainsKey(kv.Key)) elObj[kv.Key] = kv.Value;
+                }
+            }
+            elArr.Add(elObj);
+        }
 
-        jsonStr = elementName.Replace(jsonStr, "");
-        jsonStr = typeName.Replace(jsonStr, "");
-        jsonStr = xName.Replace(jsonStr, "");
-        jsonStr = yName.Replace(jsonStr, "");
-        jsonStr = velocityName.Replace(jsonStr, "");
-        jsonStr = sourceName.Replace(jsonStr, "");
-        jsonStr = idName.Replace(jsonStr, "");
-        jsonStr = modifiersName.Replace(jsonStr, "");
-        jsonStr = targetName.Replace(jsonStr, "");
-        jsonStr = bondsName.Replace(jsonStr, "");
+        JArray edgeArr = new();
+        foreach (var b in deSerializedJson.bonds ?? new List<Bond>()) {
+            JObject edgeObj = new() {
+                ["source"] = b.source.id,
+                ["target"] = b.target.id,
+                ["velocity"] = b.velocity
+            };
+            if (b.leverOffset.HasValue) edgeObj["leverOffset"] = b.leverOffset.Value;
+            if (!string.IsNullOrWhiteSpace(b.leverArm)) edgeObj["leverArm"] = b.leverArm;
+            if (b.ExtraData != null) {
+                foreach (var kv in b.ExtraData) {
+                    if (!edgeObj.ContainsKey(kv.Key)) edgeObj[kv.Key] = kv.Value;
+                }
+            }
+            edgeArr.Add(edgeObj);
+        }
 
-        // shortens URL
-        Regex urlShort1 = new Regex("{\\[{");
-        Regex urlShort2 = new Regex("\\[]");
-        Regex urlShort3 = new Regex("},{");
-        Regex urlShort4 = new Regex("}],:\\[{{");
-        Regex urlShort5 = new Regex("}]}");
-        Regex urlShort6 = new Regex("},{{");
-        Regex urlShort7 = new Regex("},");
-        Regex urlShort8 = new Regex(",");
-        Regex urlShort9 = new Regex("hdh");
-        Regex urlShort10 = new Regex("h\\[");
-        Regex urlShort11 = new Regex("\\]h");
+        JObject frameObj = new() {
+            ["xPositiveRight"] = deSerializedJson.frame?.xPositiveRight ?? vfXPositiveRight,
+            ["yPositiveUp"] = deSerializedJson.frame?.yPositiveUp ?? vfYPositiveUp,
+            ["rotPositiveCCW"] = deSerializedJson.frame?.rotPositiveCCW ?? vfRotPositiveCCW
+        };
+        if (deSerializedJson.frame?.ExtraData != null) {
+            foreach (var kv in deSerializedJson.frame.ExtraData) {
+                if (!frameObj.ContainsKey(kv.Key)) frameObj[kv.Key] = kv.Value;
+            }
+        }
 
-        jsonStr = urlShort4.Replace(jsonStr, "a");
-        jsonStr = urlShort6.Replace(jsonStr, "b");
-        jsonStr = urlShort3.Replace(jsonStr, "c");
-        jsonStr = urlShort2.Replace(jsonStr, "d");
-        jsonStr = urlShort5.Replace(jsonStr, "e");
-        jsonStr = urlShort1.Replace(jsonStr, "f");
-        jsonStr = urlShort7.Replace(jsonStr, "g");
-        jsonStr = urlShort8.Replace(jsonStr, "h");
-        jsonStr = urlShort9.Replace(jsonStr, "i");
-        jsonStr = urlShort10.Replace(jsonStr, "j");
-        jsonStr = urlShort11.Replace(jsonStr, "k");
+        JObject rootPayload = new() {
+            ["elements"] = elArr,
+            ["edges"] = edgeArr,
+            ["frame"] = frameObj
+        };
+        if (deSerializedJson.ExtraData != null) {
+            foreach (var kv in deSerializedJson.ExtraData) {
+                if (!rootPayload.ContainsKey(kv.Key)) rootPayload[kv.Key] = kv.Value;
+            }
+        }
 
+        string canonicalJson = rootPayload.ToString(Formatting.None);
 
-        // adds url to modal
-        url = "https://boglweb.github.io/?q=" + jsonStr;
+        byte[] utf8Bytes = Encoding.UTF8.GetBytes(canonicalJson);
+        using MemoryStream ms = new();
+        using (GZipStream gz = new(ms, CompressionLevel.SmallestSize, leaveOpen: true)) {
+            gz.Write(utf8Bytes, 0, utf8Bytes.Length);
+        }
+        string base64Url = Convert.ToBase64String(ms.ToArray())
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+
+        url = NavManager.BaseUri.TrimEnd('/') + "/?q=v2_" + base64Url;
         urlModalVisible = true;
         base.StateHasChanged();
     }
 
     [JSInvokable]
-    // removes the compression from the url and turns it back into a json string
+    // decodes a v2 GZip+Base64Url share link (or falls back to legacy ?q= format) back into system diagram JSON
     public static string uncompressUrl(string compressedUrl) {
+        if (string.IsNullOrWhiteSpace(compressedUrl)) {
+            return "{\"elements\":[],\"edges\":[]}";
+        }
+
+        if (compressedUrl.StartsWith("v2_", StringComparison.Ordinal)) {
+            string b64 = compressedUrl.Substring(3).Replace('-', '+').Replace('_', '/');
+            int mod4 = b64.Length % 4;
+            if (mod4 > 0) b64 = b64 + new string('=', 4 - mod4);
+            byte[] gzBytes = Convert.FromBase64String(b64);
+            using MemoryStream inMs = new(gzBytes);
+            using GZipStream gz = new(inMs, CompressionMode.Decompress);
+            using MemoryStream outMs = new();
+            gz.CopyTo(outMs);
+            return Encoding.UTF8.GetString(outMs.ToArray());
+        }
+
+        // Legacy URL fallback for pre-V2 ?q= bookmarks
         Regex urlShort1 = new Regex("f");
         Regex urlShort2 = new Regex("d");
         Regex urlShort3 = new Regex("c");
@@ -1135,15 +1684,10 @@
             generatedElementList.Add(generatedElementString);
         }
 
-        string builtElementString = "";
-        for (int i = 0; i < generatedElementList.Count; i++) {
-            builtElementString += generatedElementList[i];
-            if (i != generatedElementList.Count - 1) {
-                builtElementString += ",";
-            }
+        string builtElementString = string.Join(",", generatedElementList);
+        if (splitCompressedUrl.Length < 2 || splitCompressedUrl[1].Length <= 4) {
+            return "{\"elements\":[" + builtElementString + "],\"edges\":[]}";
         }
-        builtElementString = builtElementString.Remove(builtElementString.Length - 1);
-        builtElementString = "{\"elements\":[" + builtElementString + ",";
 
         string[] splitEdges = Regex.Split(splitCompressedUrl[1].Substring(2), @"},{{");
         List<string> generatedEdgeList = new();
@@ -1159,18 +1703,8 @@
             generatedEdgeList.Add(generatedEdgeString);
         }
 
-        string builtEdgeString = "";
-        for (int i = 0; i < generatedEdgeList.Count; i++) {
-            builtEdgeString += generatedEdgeList[i];
-            if (i != generatedEdgeList.Count - 1) {
-                builtEdgeString += ",";
-            }
-        }
-        builtEdgeString = builtEdgeString.Remove(builtEdgeString.Length - 1);
-
-        compressedUrl = builtElementString + "\"edges\":[" + builtEdgeString.Remove(builtEdgeString.Length - 1) + "}]}";
-
-        return compressedUrl;
+        string builtEdgeString = string.Join(",", generatedEdgeList).TrimEnd('}');
+        return "{\"elements\":[" + builtElementString + "],\"edges\":[" + builtEdgeString + "}]}";
     }
 
     // copies the url representation of the system diagram to the system's clipboard 
