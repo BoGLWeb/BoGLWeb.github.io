@@ -1161,7 +1161,7 @@ export namespace backendManager {
         // set a modifier to a value for a given element without doing any undo/redo
         setModifierNoUR(el: SystemDiagramElement, i: number, value: boolean) {
             if (value) { // adding modifier
-                if (ElementNamespace.elementTypes[el.type].allowedModifiers.includes(i) && !el.modifiers.includes(i)) {
+                if (ElementNamespace.getElementType(el.type)?.allowedModifiers.includes(i) && !el.modifiers.includes(i)) {
                     el.modifiers.push(i);
                 }
             } else { // removing modifiers
@@ -1190,7 +1190,7 @@ export namespace backendManager {
         // set the velocity of all changeable elements in selection to a given velocity ID
         public async setVelocity(velocity: number) {
             const changeable = window.systemDiagram.selectedElements.filter(e =>
-                ElementNamespace.elementTypes[e.type]?.velocityAllowed);
+                ElementNamespace.getElementType(e.type)?.velocityAllowed);
             if (changeable.length === 0) {
                 window.systemDiagram.updateVelocityMenu();
                 return;

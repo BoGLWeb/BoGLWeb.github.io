@@ -254,8 +254,19 @@ async function loadPage() {
     window.causalBGSVG = d3.select("#causalBG").append("svg");
     window.causalBGSVG.classed("graphSVG", true);
 
+    function isEditableElement(el: EventTarget | Element | null): boolean {
+        if (!(el instanceof HTMLElement)) {
+            return false;
+        }
+        const tag = el.tagName;
+        return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+    }
+
     // call SVG keyup and keydown functions on keyup or keydown
     d3.select(window).on("keydown", function () {
+        if (isEditableElement(document.activeElement) || isEditableElement((d3.event as Event)?.target ?? null)) {
+            return;
+        }
         let graph = backendManager.getBackendManager().getGraphByIndex(window.tabNum);
         graph.svgKeyDown.call(graph);
     })

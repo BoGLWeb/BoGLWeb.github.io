@@ -73,6 +73,16 @@ export namespace ElementNamespace {
         new ElementType(41, "Hydraulic Jack", 5, "hydraulic_jack", [], false)
     ];
 
+    // Map from element type ID to ElementType so sparse IDs (e.g. after retiring ID 18) resolve accurately.
+    const elementTypesById: Map<number, ElementType> = new Map(
+        elementTypes.map(t => [t.id, t])
+    );
+
+    // Looks up an element type by its numeric ID (not array index).
+    export function getElementType(id: number): ElementType | undefined {
+        return elementTypesById.get(id);
+    }
+
     // Domain compatibility sets determining which physical element IDs can be connected by wires.
     // Actuators (PM Motor 27, Piston-Cylinder 40) and pumps (30, 38, 39) bridge multiple domains.
     export const mtCompatibilityGroup = new Set([0, 1, 2, 3, 4, 5, 6, 17, 12, 13, 29, 40]);
@@ -89,8 +99,8 @@ export namespace ElementNamespace {
         let eCompatible = eCompatibilityGroup.has(e1.type) && eCompatibilityGroup.has(e2.type);
         let oCompatible = oCompatibilityGroup.has(e1.type) && oCompatibilityGroup.has(e2.type);
         let hCompatible = hCompatibilityGroup.has(e1.type) && hCompatibilityGroup.has(e2.type);
-        let maxSourceBonds = ElementNamespace.elementTypes[e1.type].maxConnections;
-        let maxTargetBonds = ElementNamespace.elementTypes[e2.type].maxConnections;
+        let maxSourceBonds = getElementType(e1.type)?.maxConnections ?? 0;
+        let maxTargetBonds = getElementType(e2.type)?.maxConnections ?? 0;
         let numTargetBonds = graph.bonds.filter(b => b.target.id == e2.id || b.source.id == e2.id).length;
         let numSourceBonds = graph.bonds.filter(b => b.target.id == e1.id || b.source.id == e1.id).length;
         let edgesLikeThisCount = graph.bonds.filter(b => (b.target.id == e1.id && b.source.id == e2.id) || (b.target.id == e2.id && b.source.id == e1.id)).length;

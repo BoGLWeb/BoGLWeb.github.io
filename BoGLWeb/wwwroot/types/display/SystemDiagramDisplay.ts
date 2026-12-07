@@ -185,7 +185,7 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
         // adds the image representing non-lever/non-pulley elements
         let image = hoverBox.filter((d: SystemDiagramElement) => !this.isLever(d)).append("image");
-        image.attr("href", function (d) { return "/images/elements/" + ElementNamespace.elementTypes[(<SystemDiagramElement>d).type].image + ".svg"; })
+        image.attr("href", function (d) { return "/images/elements/" + (ElementNamespace.getElementType((<SystemDiagramElement>d).type)?.image ?? "unknown") + ".svg"; })
             .classed("hoverImg", true)
             .attr("x", "-25px")
             .attr("y", "-25px")
@@ -479,7 +479,10 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             // count the number of times a modifier is applied to determine whether the checkbox is unchecked, partially
             // checked, or fully checked. Also record which modifiers are allowed for the selected elements
             for (const e of this.selectedElements) {
-                allAllowedModifiers = allAllowedModifiers.concat(ElementNamespace.elementTypes[e.type].allowedModifiers);
+                const elemType = ElementNamespace.getElementType(e.type);
+                if (elemType) {
+                    allAllowedModifiers = allAllowedModifiers.concat(elemType.allowedModifiers);
+                }
                 e.modifiers.forEach(m => selectedModifiers[m]++);
             }
             // if a modifier count matches the number of elements in the selection, check it fully;
@@ -523,7 +526,7 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         let attached = this.bonds.filter(b => b.source.id === leverEl!.id || b.target.id === leverEl!.id);
         let allArms = attached.map(b => {
             let other = (b.source.id === leverEl!.id ? b.target : b.source) as SystemDiagramElement;
-            let otherName = ElementNamespace.elementTypes[other.type]?.name ?? ("Elem " + other.id);
+            let otherName = ElementNamespace.getElementType(other.type)?.name ?? ("Elem " + other.id);
             return {
                 sourceId: b.source.id,
                 targetId: b.target.id,
@@ -535,7 +538,7 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
         if (singleBond) {
             let other = (singleBond.source.id === leverEl.id ? singleBond.target : singleBond.source) as SystemDiagramElement;
-            let otherName = ElementNamespace.elementTypes[other.type]?.name ?? ("Elem " + other.id);
+            let otherName = ElementNamespace.getElementType(other.type)?.name ?? ("Elem " + other.id);
             let off = Math.round(this.getLeverOffsetForBond(singleBond, leverEl));
             DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({
                 visible: true,
@@ -564,11 +567,11 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
     // updates the velocity menu (elements only; connections do not carry velocities)
     updateVelocityMenu() {
-        const hasVelocityTarget = this.selectedElements.some(el => ElementNamespace.elementTypes[el.type]?.velocityAllowed);
+        const hasVelocityTarget = this.selectedElements.some(el => ElementNamespace.getElementType(el.type)?.velocityAllowed);
         DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", !hasVelocityTarget);
         let velocities = [];
         for (const el of this.selectedElements) {
-            if (!ElementNamespace.elementTypes[el.type]?.velocityAllowed) {
+            if (!ElementNamespace.getElementType(el.type)?.velocityAllowed) {
                 continue;
             }
             if (velocities.find(e => e == el.velocity) == null) {
@@ -782,14 +785,15 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
             // if dragging an element from the element menu, add it to the system diagram
             let newElementSelection;
             let newBondSelection;
+            const draggedType = ElementNamespace.getElementType(this.draggingElement);
             // if the element is a multi-element, add the multi-element
-            if (ElementNamespace.elementTypes[this.draggingElement].isMultiElement) {
+            if (draggedType?.isMultiElement) {
                 // get mouse location
                 document.body.style.cursor = "auto";
                 let xycoords = d3.mouse(this.svgG.node());
 
                 // store the multi-element type so it can be accessed easier later in the function
-                let multiElementType = <MultiElementType>ElementNamespace.elementTypes[this.draggingElement];
+                let multiElementType = <MultiElementType>draggedType;
 
                 // create a list of the sub-elements
                 let subElementList: SystemDiagramElement[] = [];
