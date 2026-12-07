@@ -44,7 +44,7 @@ define("types/bonds/BondGraphBond", ["require", "exports", "types/bonds/GraphBon
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.BondGraphBond = void 0;
     class BondGraphBond extends GraphBond_1.GraphBond {
-        constructor(id, source, target, causalStroke, causalStrokeDirection, hasDirection, effortLabel, flowLabel, velocity = 0, srclbl, tarlbl, srcId, tarID) {
+        constructor(id, source, target, causalStroke, causalStrokeDirection, hasDirection, effortLabel, flowLabel, velocity = 0, srclbl, tarlbl, srcId, tarID, effortSubscript = "", flowSubscript = "") {
             super(source, target, velocity);
             this.id = 0;
             this.srcID = 700;
@@ -55,6 +55,8 @@ define("types/bonds/BondGraphBond", ["require", "exports", "types/bonds/GraphBon
             this.hasDirection = hasDirection;
             this.effortLabel = effortLabel;
             this.flowLabel = flowLabel;
+            this.effortSubscript = effortSubscript;
+            this.flowSubscript = flowSubscript;
             this.srclbl = srclbl;
             this.tarlbl = tarlbl;
             this.srcID = srcId;
@@ -1506,6 +1508,10 @@ define("types/display/BondGraphDisplay", ["require", "exports", "types/display/B
                 label1.append("tspan")
                     .attr("text-anchor", "middle")
                     .text((d) => {
+                    if (this.isEffortLabel(d, true) && d.effortSubscript)
+                        return d.effortSubscript;
+                    if (!this.isEffortLabel(d, true) && d.flowSubscript)
+                        return d.flowSubscript;
                     let flow = flows.indexOf(d.flowLabel[0]);
                     let spec = specs.indexOf(d.flowLabel[0]);
                     let eff = effs.indexOf(d.effortLabel[0]);
@@ -1569,6 +1575,10 @@ define("types/display/BondGraphDisplay", ["require", "exports", "types/display/B
                 label2.append("tspan")
                     .attr("text-anchor", "middle")
                     .text((d) => {
+                    if (this.isEffortLabel(d, false) && d.effortSubscript)
+                        return d.effortSubscript;
+                    if (!this.isEffortLabel(d, false) && d.flowSubscript)
+                        return d.flowSubscript;
                     let flow = flows.indexOf(d.flowLabel[0]);
                     let spec = specs.indexOf(d.flowLabel[0]);
                     let eff = effs.indexOf(d.effortLabel[0]);
@@ -1828,7 +1838,7 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 let bg = JSON.parse(jsonString);
                 let elements = Array.from(this.centerElements(JSON.parse(bg.elements), true).values());
                 let bonds = JSON.parse(bg.bonds).map(b => {
-                    return new BondGraphBond_1.BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, !b.hasDirection && id != 0, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID);
+                    return new BondGraphBond_1.BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, !b.hasDirection && id != 0, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
                 });
                 let bondGraph = new BondGraphDisplay_1.BondGraphDisplay(id, svg, new BondGraph_1.BondGraph(elements, bonds));
                 if (id == 0) {
@@ -2473,11 +2483,13 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             }
             renderEquations(ids, eqStrings) {
                 for (let i = 0; i < ids.length; i++) {
+                    let parent = document.getElementById(ids[i]);
+                    if (!parent)
+                        continue;
                     let html = katex.renderToString(eqStrings[i], {
                         throwOnError: false
                     });
                     const parser = new DOMParser();
-                    let parent = document.getElementById(ids[i]);
                     parent.innerHTML = "";
                     parent.appendChild(parser.parseFromString(html, "application/xml").children[0].children[0]);
                 }

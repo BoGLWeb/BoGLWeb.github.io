@@ -9,7 +9,7 @@
       "url": "bouncingLogo.png"
     },
     {
-      "hash": "sha256-u8BJlMaDSaEH+JxUPbT55S09aFFuO\/+O9VGkOzREFK4=",
+      "hash": "sha256-Ps3ZC0f2g+hWmXhBj0pKMpZluuifO14Zli5UNbE2Acc=",
       "url": "css\/main.css"
     },
     {
@@ -3409,7 +3409,7 @@
       "url": "_framework\/icudt.dat"
     },
     {
-      "hash": "sha256-CVpapG8da0F1T7AXMsUdULp7l4NzCqsMHAJu6DILRHE=",
+      "hash": "sha256-cF0k0dGKs8RpVgWGPoUSRF+6L\/THnBxbz3syU6+gUTQ=",
       "url": "_framework\/blazor.boot.json"
     },
     {
@@ -3417,7 +3417,7 @@
       "url": "_framework\/AntDesign.dll"
     },
     {
-      "hash": "sha256-rZ4y1Pcdiicli7O5F3TWTjloYH3nHF6qJP4lOOeD8Ms=",
+      "hash": "sha256-5aVlC2Ouy\/8\/bMYFB9s8wIfRFNeMZ9wMYLrDme1+VMc=",
       "url": "_framework\/BoGLWeb.dll"
     },
     {
@@ -3633,7 +3633,7 @@
       "url": "_framework\/System.Collections.Concurrent.dll"
     },
     {
-      "hash": "sha256-vNVYXo8TEe0DNwJ9snb+UiuG729g+9I9kNIl19CyIg8=",
+      "hash": "sha256-Rx55Di8mmZCJvkkKnKnpiIpf7MN5DcjeOfdRIXrjyUs=",
       "url": "_framework\/System.Collections.dll"
     },
     {
@@ -3813,7 +3813,7 @@
       "url": "_framework\/System.Runtime.CompilerServices.Unsafe.dll"
     },
     {
-      "hash": "sha256-tpOpBUNDMlMS3M1NDMdndaJdNAvfWQ1enZA7iTHgr4A=",
+      "hash": "sha256-sMB4N5aSk5TdOvGNzKHHHNDMDplLd7gYa55VKPAlknc=",
       "url": "_framework\/System.Runtime.dll"
     },
     {
@@ -5637,5 +5637,5 @@
       "url": "_content\/AntDesign\/less\/upload\/style\/rtl.less"
     }
   ],
-  "version": "kfxmoKR0"
+  "version": "Ygv4I9sq"
 };
