@@ -238,10 +238,15 @@ async function loadPage() {
         window.systemDiagram.changeScale(window.systemDiagram.svgX, window.systemDiagram.svgY, 1);
     }
 
-    // on mouseup, clear element dragged from menu
+    // on mouseup, clear element dragged from menu or lever port drag
     document.addEventListener("mouseup", function () {
         document.body.style.cursor = "auto";
         window.systemDiagram.draggingElement = null;
+        if (window.systemDiagram.draggingLeverBond) {
+            window.systemDiagram.draggingLeverBond = null;
+            window.systemDiagram.justClickedEdge = false;
+            window.systemDiagram.updateMenus();
+        }
     });
 
     // populate the element menu

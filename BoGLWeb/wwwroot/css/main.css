@@ -844,6 +844,10 @@ hr:not([size]) {
     stroke-width: 2px;
 }
 
+.leverPortDot {
+    pointer-events: all;
+}
+
 .leverPortDot:hover {
     filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.8));
 }

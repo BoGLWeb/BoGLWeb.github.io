@@ -71,6 +71,9 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
 
     // moves a green circle or red X around the perimeter of the element (or along the Lever/Pulley bar)
     moveIndicator(e: SystemDiagramElement) {
+        if (this.draggingLeverBond) {
+            return;
+        }
         d3.event.stopPropagation();
         let coordinates = d3.mouse(<Event>d3.event.currentTarget);
         let x = coordinates[0];
@@ -398,7 +401,8 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         // removes dynamic edge overlays because they are recreated cleanly on update
         this.svgG.selectAll("g:not(.boglElem) > g > .velocityArrow").remove();
         this.svgG.selectAll("g:not(.boglElem) > g > .leverBadgeGroup").remove();
-        this.svgG.selectAll("g:not(.boglElem) > g > .leverPortDot").remove();
+        this.svgG.selectAll("#leverOverlayGroup").remove();
+        let leverOverlayG = this.svgG.append("g").attr("id", "leverOverlayGroup");
         paths.each((e, i) => {
             let [x1, y1, x2, y2] = graph.getBondEndpoints(e);
             let mx = (x1 + x2) / 2;
@@ -448,7 +452,7 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
                         .style("pointer-events", "none");
                 }
 
-                parentG.append("circle")
+                leverOverlayG.append("circle")
                     .classed("leverPortDot", true)
                     .classed("leverPortSelected", isSelected)
                     .attr("cx", px)
@@ -607,6 +611,12 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
     // handle ending a click or drag on the edge of an element in the invisible portion, can add a new bond or start bond creation
     handleEdgeUp(el: SystemDiagramElement) {
         d3.event.stopPropagation();
+        if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
 
         if (this.handleAreaSelectionEnd()) return;
         if (this.edgeOrigin && el !== this.edgeOrigin) {
@@ -717,6 +727,12 @@ export class SystemDiagramDisplay extends BaseGraphDisplay {
         d3.event.stopPropagation();
 
         this.mouseDownNode = null;
+        if (this.draggingLeverBond) {
+            this.draggingLeverBond = null;
+            this.justClickedEdge = false;
+            this.updateMenus();
+            return;
+        }
         if (this.handleAreaSelectionEnd()) return;
 
         if (this.edgeOrigin !== el && this.edgeOrigin !== null) {
