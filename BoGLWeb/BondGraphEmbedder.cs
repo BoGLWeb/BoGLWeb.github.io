@@ -535,13 +535,11 @@ namespace BoGLWeb {
             }
 
             // -------------------------------------------------------------
-            // PULLEY / LEVER U-SHAPE HUB LAYOUT (Vertical orientation)
+            // PULLEY / LEVER U-SHAPE HUB LAYOUT
             // -------------------------------------------------------------
-            BondGraph.Element? tfHub = orientation == LayoutOrientation.Vertical
-                ? comp.FirstOrDefault(e =>
-                    (e.label == "1" || e.label.StartsWith("1 ", StringComparison.Ordinal))
-                    && adj[e].Count(n => compSet.Contains(n) && n.label.StartsWith("TF", StringComparison.Ordinal)) == 2)
-                : null;
+            BondGraph.Element? tfHub = comp.FirstOrDefault(e =>
+                (e.label == "1" || e.label.StartsWith("1 ", StringComparison.Ordinal))
+                && adj[e].Count(n => compSet.Contains(n) && n.label.StartsWith("TF", StringComparison.Ordinal)) == 2);
 
             if (tfHub != null) {
                 int hubGx = currentComponentStartX + 2;
@@ -590,8 +588,14 @@ namespace BoGLWeb {
                     }
                     return false;
                 }
-                if (tfBranches.Count == 2 && ReachableHasSource(tfBranches[1]) && !ReachableHasSource(tfBranches[0])) {
-                    (tfBranches[0], tfBranches[1]) = (tfBranches[1], tfBranches[0]);
+                if (tfBranches.Count == 2) {
+                    bool leftIsNeg = tfBranches[0].label.StartsWith("TF:-", StringComparison.Ordinal);
+                    bool rightIsNeg = tfBranches[1].label.StartsWith("TF:-", StringComparison.Ordinal);
+                    if (rightIsNeg && !leftIsNeg) {
+                        (tfBranches[0], tfBranches[1]) = (tfBranches[1], tfBranches[0]);
+                    } else if (leftIsNeg == rightIsNeg && ReachableHasSource(tfBranches[1]) && !ReachableHasSource(tfBranches[0])) {
+                        (tfBranches[0], tfBranches[1]) = (tfBranches[1], tfBranches[0]);
+                    }
                 }
 
                 var branchOffsets = new[] { -2, 2 };
