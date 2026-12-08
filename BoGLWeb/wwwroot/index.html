@@ -17,8 +17,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/intro.js/7.0.1/intro.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intro.js/7.0.1/introjs.css">
     <link rel="stylesheet" href="css/main.css" />
-    <script data-main="main" src="require.js"></script>
+    <script src="require.js"></script>
     <script src="build/build.js"></script>
+    <script>require(["main"]);</script>
 </head>
 
 <body>
@@ -42,6 +43,21 @@
     </div>
     <script src="_framework/blazor.webassembly.js"></script>
     <script>navigator.serviceWorker.register('service-worker.js');</script>
+
+    <!-- screen-size modal -->
+    <div id="resolution-warning-modal" class="resolution-modal hidden">
+        <div class="resolution-modal-content">
+            <div class="resolution-modal-header">
+                <div class="resolution-modal-title"> 
+                Warning : Resize Window
+                </div>
+                <span class="resolution-modal-close">&times;</span>
+            </div>
+            <div class="resolution-modal-body"> 
+                <p>Your window size is sub-optimal for this application. Please resize for best experience.</p>
+            </div>
+        </div>
+    </div>
 </body>
 
 </html>
