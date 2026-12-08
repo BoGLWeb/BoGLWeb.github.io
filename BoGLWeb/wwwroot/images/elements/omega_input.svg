@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="944px"
+   height="441px"
+   viewBox="0 0 944 441"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="omega_input.svg"
+   inkscape:version="1.4.2 (f4327f4, 2025-05-13)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1" />
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="0.89569161"
+     inkscape:cx="392.9924"
+     inkscape:cy="265.71646"
+     inkscape:window-width="1920"
+     inkscape:window-height="992"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="svg1" />
+  <!-- Created with ImageEn 7.5.0 - www.ImageEn.com -->
+  <text
+     xml:space="preserve"
+     style="font-size:189.913px;font-family:Symbol;-inkscape-font-specification:Symbol;text-align:start;writing-mode:lr-tb;direction:ltr;text-anchor:start;fill:#ffffff;stroke-width:0.989134"
+     x="149.80928"
+     y="177.36316"
+     id="text2"
+     transform="scale(1.0330569,0.96800091)"><tspan
+       sodipodi:role="line"
+       id="tspan2"
+       x="149.80928"
+       y="177.36316"
+       style="font-size:189.913px;fill:#24221c;stroke-width:0.989134"><tspan
+         style="font-size:290.146px;stroke-width:0.989134"
+         id="tspan4">w</tspan><tspan
+         style="font-style:normal;font-variant:normal;font-weight:normal;font-stretch:normal;font-family:sans-serif;-inkscape-font-specification:sans-serif;stroke-width:0.989134"
+         id="tspan3">(t)</tspan></tspan></text>
+  <circle
+     id="path4"
+     style="fill:#000000;stroke:none"
+     cx="695.55188"
+     cy="494.58987"
+     r="1.5" />
+  <polygon
+     points="17.5,5.999 16.793,6.706 22.086,11.999 1,11.999 1,12.999 22.086,12.999 16.792,18.294 17.499,19.001 24,12.499 "
+     style="fill:#232326"
+     id="polygon1"
+     transform="matrix(32.163676,0,0,28.387116,79.094554,-120.99932)" />
+</svg>

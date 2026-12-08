@@ -12,9 +12,10 @@
   <component name="ChangeListManager">
     <list default="true" id="1c9962a9-7be5-402a-9c8d-d9ade5a215b5" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/.idea.BoGLWeb/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/.idea.BoGLWeb/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/css/main.css" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/css/main.css" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/index.html" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/index.html" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/main.ts" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/main.ts" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BoGLWeb/SystemDiagram.cs" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/SystemDiagram.cs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/images/elements/force_input.svg" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/images/elements/force_input.svg" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/images/elements/velocity_input.svg" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/images/elements/velocity_input.svg" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/BoGLWeb/wwwroot/types/elements/ElementNamespace.ts" beforeDir="false" afterPath="$PROJECT_DIR$/BoGLWeb/wwwroot/types/elements/ElementNamespace.ts" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -40,8 +41,7 @@
   }
 }</component>
   <component name="HighlightingSettingsPerFile">
-    <setting file="mock://C:/Users/brend/Downloads/Pradeep/BoGLWeb.github.io/BoGLWeb/BondGraph.cs" root0="SKIP_HIGHLIGHTING" />
-    <setting file="mock://C:/Users/brend/Downloads/Pradeep/BoGLWeb.github.io/BoGLWeb/BondGraph.cs" root0="SKIP_HIGHLIGHTING" />
+    <setting file="file://$APPLICATION_CONFIG_DIR$/resharper-host/SourcesCache/11f0cca3b1418b9672c81c39a83c5bb16bda74b2e7387788b5fe61a917dce8/ImmutableDictionary_2.cs" root0="FORCE_HIGHLIGHTING" />
     <setting file="file://$PROJECT_DIR$/BoGLWeb/wwwroot/build/build.js.map" root0="FORCE_HIGHLIGHTING" />
   </component>
   <component name="MetaFilesCheckinStateConfiguration" checkMetaFiles="true" />
@@ -57,22 +57,20 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    ".NET Launch Settings Profile.BoGLWeb.executor": "Run",
-    ".NET Launch Settings Profile.BoGLWeb: IIS Express.executor": "Run",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "210-minimize-warning",
-    "ignore.virus.scanning.warn.message": "true",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "settings.editor.selected.configurable": "settings.typescriptcompiler",
-    "ts.external.directory.path": "C:\\Program Files\\JetBrains\\JetBrains Rider 2025.3.3\\plugins\\javascript-plugin\\jsLanguageServicesImpl\\external",
-    "vue.rearranger.settings.migration": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;.NET Launch Settings Profile.BoGLWeb.executor&quot;: &quot;Run&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;change-element-names-and-svgs&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;ts.external.directory.path&quot;: &quot;C:\\Program Files\\JetBrains\\JetBrains Rider 2024.3.4\\plugins\\javascript-plugin\\jsLanguageServicesImpl\\external&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   }
 }]]></component>
   <component name="RunManager" selected=".NET Launch Settings Profile.BoGLWeb">
@@ -138,11 +136,15 @@
       <workItem from="1739299678206" duration="564000" />
       <workItem from="1739412016434" duration="192000" />
       <workItem from="1740580510626" duration="143000" />
-      <workItem from="1756910190846" duration="339000" />
-      <workItem from="1758673800938" duration="59000" />
-      <workItem from="1758673948675" duration="9379000" />
-      <workItem from="1759880493231" duration="64000" />
-      <workItem from="1759881735060" duration="2291000" />
+      <workItem from="1760372755480" duration="2973000" />
+      <workItem from="1761145113746" duration="2544000" />
+      <workItem from="1761928715675" duration="418000" />
+      <workItem from="1762136998050" duration="1830000" />
+      <workItem from="1762297075044" duration="1264000" />
+      <workItem from="1762922404607" duration="7479000" />
+      <workItem from="1764383876805" duration="699000" />
+      <workItem from="1765339953937" duration="433000" />
+      <workItem from="1768535364910" duration="1184000" />
     </task>
     <task id="LOCAL-00001" summary="New spring images">
       <option name="closed" value="true" />
