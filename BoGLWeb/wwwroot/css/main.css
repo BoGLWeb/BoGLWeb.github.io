@@ -163,6 +163,11 @@ path.link.hidden {
     width: 100%
 }
 
+#sketchElements, #sketchSources {
+    height: auto;
+    overflow: visible;
+}
+
 #diffeqMenu, #stateVarMenu {
     display: none;
     flex-direction: column;
