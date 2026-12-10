@@ -46,6 +46,12 @@
         <MenuItem Key="setting:6" OnClick="Delete">Delete</MenuItem>
         <MenuItem Key="setting:7" OnClick="Clear">Clear System Diagram</MenuItem>
     </SubMenu>
+    <SubMenu title="View" Class="topMenu" Key="View">
+        <span id="viewMenu"></span>
+        <MenuItem Key="view:grid">
+            <Checkbox Checked="@snapToGridEnabled" OnChange="b => SetGridSnap(b)">Show Grid</Checkbox>
+        </MenuItem>
+    </SubMenu>
     <SubMenu title="Help" Class="topMenu" Key="Help">
         <span id="helpMenu"></span>
         <MenuItem Key="setting:1">
@@ -109,6 +115,14 @@
             RenderFragment RedoSvg = @<img class="menuIcon" src="images/menuBar/redo.png" title="Redo"/>;
             RenderFragment TrashSvg = @<img class="menuIcon" src="images/menuBar/trash.png" title="Trash"/>;
             RenderFragment ClearSvg = @<img class="menuIcon" src="images/menuBar/clear.png" title="Clear System Diagram"/>;
+            RenderFragment GridSvg = @<svg class="menuIcon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <title>Toggle Grid (All Tabs)</title>
+                <rect x="1.5" y="1.5" width="13" height="13" rx="1"/>
+                <line x1="5.8" y1="1.5" x2="5.8" y2="14.5"/>
+                <line x1="10.2" y1="1.5" x2="10.2" y2="14.5"/>
+                <line x1="1.5" y1="5.8" x2="14.5" y2="5.8"/>
+                <line x1="1.5" y1="10.2" x2="14.5" y2="10.2"/>
+            </svg>;
         }
         <Button Shape="Square" Type="@ButtonType.Text" Size="@ButtonSize.Small" OnClick="save">
             <Icon Component="SaveSvg"/>
@@ -133,6 +147,9 @@
         </Button>
         <Button Disabled='currTab != "1"' OnClick="Clear" Shape="Square" Type="@ButtonType.Text" Size="@ButtonSize.Small">
             <Icon Component="ClearSvg"/>
+        </Button>
+        <Button Id="toolbarGridBtn" Class="@(snapToGridEnabled ? "toolbarBtnActive" : "")" Shape="Square" Type="@ButtonType.Text" Size="@ButtonSize.Small" OnClick="() => SetGridSnap(!snapToGridEnabled)">
+            <Icon Component="GridSvg"/>
         </Button>
     </li>
 </Menu>

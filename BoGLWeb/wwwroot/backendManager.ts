@@ -755,11 +755,13 @@ export namespace backendManager {
             currentReferenceFrame = { xPositiveRight, yPositiveUp, rotPositiveCCW };
         }
 
-        // toggles optional 24px canvas grid & snapping
+        // toggles optional 24px canvas grid & snapping across all active canvases
         public setSnapToGrid(enabled: boolean) {
             BaseGraphDisplay.snapToGrid = enabled;
-            if (window.systemDiagram) {
-                window.systemDiagram.updateGridTransform();
+            for (const graph of [window.systemDiagram, window.unsimpBG, window.simpBG, window.causalBG]) {
+                if (graph) {
+                    graph.updateGridTransform();
+                }
             }
         }
 
