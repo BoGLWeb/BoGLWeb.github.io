@@ -691,7 +691,10 @@ namespace BoGLWeb.PlaywrightTests {
             Assert.That(liveImagesAfter, Is.EqualTo(liveImagesBefore), "Export mutated live <image.hoverImg> DOM nodes!");
             Assert.That(leverSvg, Does.Contain("viewBox=\"0 0 "));
             Assert.That(leverSvg, Does.Not.Contain("NaN"));
-            Assert.That(leverSvg, Does.Contain("leverArmPill"));
+            Assert.That(leverSvg, Does.Contain("leverDimGroup"));
+            Assert.That(leverSvg, Does.Contain("leverDimLabel"));
+            Assert.That(leverSvg, Does.Contain("leverInnerConnector"));
+            Assert.That(leverSvg, Does.Not.Contain("leverArmPill"));
             Assert.That(leverSvg, Does.Contain("data-inline-icon=\"true\""));
 
             // 2. Load Hydraulic system, generate Bond Graph, verify System & Causal SVG exports + raster PNG blob + Save/Reopen .bogl

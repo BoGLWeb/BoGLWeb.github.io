@@ -488,16 +488,28 @@ export namespace backendManager {
                 .style("fill-opacity", "1")
                 .style("stroke", "#000000")
                 .style("stroke-width", "2px");
-            svg.selectAll(".leverArmPill")
-                .style("fill", "#dbeafe")
-                .style("stroke", "#64748b")
-                .style("stroke-width", "1px");
-            svg.selectAll(".leverArmPillNeg")
-                .style("fill", "#fef3c7")
-                .style("stroke", "#d97706");
-            svg.selectAll(".leverArmPillZero")
-                .style("fill", "#e2e8f0")
-                .style("stroke", "#475569");
+            svg.selectAll(".leverDimLine")
+                .style("fill", "none")
+                .style("stroke-linecap", "round");
+            svg.selectAll(".leverDimArrow")
+                .style("stroke", "none");
+            svg.selectAll(".leverDimHalo")
+                .style("fill", "#ffffff")
+                .style("fill-opacity", "0.96");
+            svg.selectAll(".leverDimLabel")
+                .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                .style("font-size", "12.5px")
+                .style("font-weight", "400")
+                .style("paint-order", "stroke")
+                .style("stroke", "#ffffff")
+                .style("stroke-width", "3px");
+            svg.selectAll(".leverWitnessLine")
+                .style("stroke", "#94a3b8")
+                .style("stroke-width", "1px")
+                .style("stroke-dasharray", "2,2");
+            svg.selectAll(".leverInnerConnector")
+                .style("stroke-width", "1.8px")
+                .style("stroke-dasharray", "3,3");
             // Style velocity arrows to match live main.css rendering
             svg.selectAll(".velocityArrow")
                 .attr("style", "fill: black; font-size: 25px; font-family: Symbola !important; fill-opacity: 1;");
