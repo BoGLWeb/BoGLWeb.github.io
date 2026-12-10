@@ -1,0 +1,39 @@
+<Page Background="#FF000000" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+mc:Ignorable="GraphSynth" xmlns:GraphSynth="ignorableUri" Tag="Rule">
+<GraphSynth:grammarRule xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <name>PressureJunctionRule</name>
+  <termination>false</termination>
+  <embeddingRules />
+  <recognizeFunctions />
+  <applyFunctions />
+  <L>
+    <globalLabels />
+    <globalVariables />
+    <arcs></arcs>
+    <nodes><node xsi:type="ruleNode"><name>n0</name><localLabels><string>Pressure_Junction</string></localLabels><localVariables /><X>0</X><Y>0</Y><Z>0</Z><negateLabels><string>1GND</string></negateLabels><NotExist>false</NotExist><containsAllLocalLabels>false</containsAllLocalLabels><TargetType /><strictDegreeMatch>false</strictDegreeMatch></node></nodes>
+    <hyperarcs />
+  </L>
+  <R>
+    <globalLabels />
+    <globalVariables />
+    <arcs></arcs>
+    <nodes><node xsi:type="ruleNode"><name>n0</name><localLabels><string>0</string></localLabels><localVariables /><X>0</X><Y>0</Y><Z>0</Z><negateLabels /><NotExist>false</NotExist><containsAllLocalLabels>false</containsAllLocalLabels><TargetType /><strictDegreeMatch>false</strictDegreeMatch></node></nodes>
+    <hyperarcs />
+  </R>
+  <spanning>false</spanning>
+  <induced>false</induced>
+  <negateLabels />
+  <containsAllGlobalLabels>false</containsAllGlobalLabels>
+  <OrderedGlobalLabels>false</OrderedGlobalLabels>
+  <UseShapeRestrictions>false</UseShapeRestrictions>
+  <RestrictToNodeShapeMatch>false</RestrictToNodeShapeMatch>
+  <TransformNodePositions>true</TransformNodePositions>
+  <TransformNodeShapes>true</TransformNodeShapes>
+  <Translate>BothIndependent</Translate>
+  <Scale>BothIndependent</Scale>
+  <Skew>Prohibited</Skew>
+  <Flip>Prohibited</Flip>
+  <Rotate>true</Rotate>
+  <Projection>Prohibited</Projection>
+</GraphSynth:grammarRule>
+</Page>

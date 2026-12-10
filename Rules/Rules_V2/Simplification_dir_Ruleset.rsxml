@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ruleSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <nextGenerationStep>
+    <nextGenerationSteps>Loop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+  </nextGenerationStep>
+  <ruleFileNames>
+    <string>CleanNone.grxml</string>
+    <string>CleanSource.grxml</string>
+    <string>CleanGA.grxml</string>
+    <string>CleanGravity.grxml</string>
+    <string>SimplificationGroundStep1_dir.grxml</string>
+    <string>SimplificationGroundStep2.grxml</string>
+    <string>Parallel0_dir.grxml</string>
+    <string>Parallel1_dir.grxml</string>
+    <string>Simplification00Step1_dir.grxml</string>
+    <string>Simplification00Step2_dir.grxml</string>
+    <string>Simplification00Step2_dir2.grxml</string>
+    <string>Simplification00Step3_dir.grxml</string>
+    <string>Simplification11Step1_dir.grxml</string>
+    <string>Simplification11Step2_dir.grxml</string>
+    <string>Simplification11Step2_dir2.grxml</string>
+    <string>Simplification11Step3_dir.grxml</string>
+    <string>Flowthrough0-simple.grxml</string>
+    <string>Flowthrough1-simple.grxml</string>
+  </ruleFileNames>
+  <name>Simplification_dir_Ruleset</name>
+  <TriggerRuleNum>0</TriggerRuleNum>
+  <choiceMethod>Design</choiceMethod>
+  <interimCandidates>Unspecified</interimCandidates>
+  <finalCandidates>Unspecified</finalCandidates>
+  <recognizeSourceFiles />
+  <applySourceFiles />
+  <generationAfterNormal>Loop</generationAfterNormal>
+  <generationAfterChoice>Stop</generationAfterChoice>
+  <generationAfterCycleLimit>Stop</generationAfterCycleLimit>
+  <generationAfterNoRules>Stop</generationAfterNoRules>
+  <generationAfterTriggerRule>Stop</generationAfterTriggerRule>
+</ruleSet>

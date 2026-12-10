@@ -1,0 +1,28 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MT_Force_Input
+	x 120
+	y 140
+	modifiers {
+		VELOCITY 1
+	}
+}
+{
+	name System_MT_Mass
+	x 280
+	y 140
+	modifiers {
+		VELOCITY 2
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}

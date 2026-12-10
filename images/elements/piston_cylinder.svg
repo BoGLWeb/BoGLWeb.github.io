@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Piston-Cylinder (TF: A, fluid P,Q <-> mechanical F,V, matching Slide 31) -->
+  <!-- Cylinder walls with top fluid port tee -->
+  <path d="M 22 68 L 62 68 L 62 32" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 90 32 L 90 68 L 130 68" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 22 68 L 22 142 L 130 142" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Fluid port Q arrow above tee -->
+  <line x1="76" y1="54" x2="76" y2="24" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>
+  <polyline points="68,33 76,22 84,33" fill="none" stroke="#000000" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Solid piston head + piston rod extending right -->
+  <rect x="94" y="72" width="18" height="66" fill="#000000" rx="2"/>
+  <rect x="112" y="98" width="70" height="14" fill="#000000" rx="2"/>
+</svg>

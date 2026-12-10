@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ruleSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <nextGenerationStep>
+    <nextGenerationSteps>Loop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+  </nextGenerationStep>
+  <ruleFileNames>
+    <string>Label_IElements_AroundTF.grxml</string>
+    <string>Label_IElements_AroundTF1.grxml</string>
+    <string>CausalitySf _simple.grxml</string>
+    <string>CausalitySe_simple.grxml</string>
+    <string>Causality_Two_CElements_0Junc.grxml</string>
+    <string>Causality_Two_IElements_1Junc.grxml</string>
+    <string>Causality_SetIntegral_I_AroundTF.grxml</string>
+    <string>Causality_SetDerivative_I_AroundSf.grxml</string>
+    <string>Causality_SetDerivative_C_AroundSe.grxml</string>
+    <string>Causality_SetIntegral_I_MotorL.grxml</string>
+    <string>Causality_SetIntegral_I_MotorJ.grxml</string>
+    <string>Causality_SetIntegral_I_AroundTF1.grxml</string>
+    <string>Causality_SetIntegral_I_AroundTF2.grxml</string>
+  </ruleFileNames>
+  <name>Causality_Assign_Fixed</name>
+  <TriggerRuleNum>0</TriggerRuleNum>
+  <choiceMethod>Design</choiceMethod>
+  <interimCandidates>Unspecified</interimCandidates>
+  <finalCandidates>Unspecified</finalCandidates>
+  <recognizeSourceFiles />
+  <applySourceFiles />
+  <generationAfterNormal>Loop</generationAfterNormal>
+  <generationAfterChoice>Stop</generationAfterChoice>
+  <generationAfterCycleLimit>Stop</generationAfterCycleLimit>
+  <generationAfterNoRules>Stop</generationAfterNoRules>
+  <generationAfterTriggerRule>Stop</generationAfterTriggerRule>
+</ruleSet>

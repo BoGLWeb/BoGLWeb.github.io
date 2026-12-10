@@ -28,13 +28,15 @@ define("types/bonds/GraphBond", ["require", "exports"], function (require, expor
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GraphBond = void 0;
     class GraphBond {
-        constructor(source, target, velocity = 0) {
+        constructor(source, target, velocity = 0, leverOffset = null, leverArm = "") {
             this.source = source;
             this.target = target;
             this.velocity = velocity;
+            this.leverOffset = leverOffset;
+            this.leverArm = leverArm !== null && leverArm !== void 0 ? leverArm : "";
         }
         copy(source, target) {
-            return new GraphBond(source, target, this.velocity);
+            return new GraphBond(source, target, this.velocity, this.leverOffset, this.leverArm);
         }
     }
     exports.GraphBond = GraphBond;
@@ -208,8 +210,7 @@ define("types/elements/ElementNamespace", ["require", "exports", "types/elements
             new ElementType_2.ElementType(14, "Shaft", 2, "shaft", [2, 4], true, 2),
             new ElementType_2.ElementType(15, "Gear", 2, "gear", [3, 1, 6], true),
             new MultiElementType_1.MultiElementType(16, "Gear Pair", 2, "gear_pair", [], false, [16, 16], [[0, 1]], [[0, 0], [100, 0]]),
-            new ElementType_2.ElementType(17, "Rack", 2, "rack", [3, 1, 6, 0], true),
-            new MultiElementType_1.MultiElementType(18, "Rack Pinion", 2, "rack_pinion", [], false, [16, 18], [[0, 1]], [[0, 0], [0, 100]]),
+            new ElementType_2.ElementType(17, "Rack", 2, "rack", [3, 0, 6, 0], true),
             new ElementType_2.ElementType(19, "Inductor", 3, "inductor", [], false, 2),
             new ElementType_2.ElementType(20, "Capacitor", 3, "capacitor", [], false, 2),
             new ElementType_2.ElementType(21, "Resistor", 3, "resistor", [], false, 2),
@@ -221,25 +222,44 @@ define("types/elements/ElementNamespace", ["require", "exports", "types/elements
             new ElementType_2.ElementType(27, "PM Motor", 4, "pm_motor", [], false),
             new ElementType_2.ElementType(28, "VC Transducer", 4, "vc_transducer", [], false),
             new ElementType_2.ElementType(29, "Grounded Pulley", 2, "pulley_grounded", [3, 1], true),
-            new ElementType_2.ElementType(30, "Hydraulic Pump", 5, "hydraulic_pump", [], true)
+            new ElementType_2.ElementType(30, "Hydraulic Pump", 5, "hydraulic_pump", [], false),
+            new ElementType_2.ElementType(31, "Fluid Storage Tank", 5, "fluid_storage_tank", [], false),
+            new ElementType_2.ElementType(32, "Pipe Restriction", 5, "pipe_restriction", [], false),
+            new ElementType_2.ElementType(33, "Fluid Inertia", 5, "fluid_inertia", [], false),
+            new ElementType_2.ElementType(34, "Pressure Source", 5, "pressure_source", [], false),
+            new ElementType_2.ElementType(35, "Flow Source", 5, "flow_source", [], false),
+            new ElementType_2.ElementType(36, "Pressure Junction", 5, "pressure_junction", [], false),
+            new ElementType_2.ElementType(37, "Atmospheric Reservoir", 5, "hydraulic_reservoir", [], false),
+            new ElementType_2.ElementType(38, "Positive Disp. Pump", 5, "positive_disp_pump", [], false),
+            new ElementType_2.ElementType(39, "Centrifugal Pump", 5, "centrifugal_pump", [], false),
+            new ElementType_2.ElementType(40, "Piston-Cylinder", 5, "piston_cylinder", [], false),
+            new ElementType_2.ElementType(41, "Hydraulic Jack", 5, "hydraulic_jack", [], false)
         ];
-        ElementNamespace.mtCompatibilityGroup = new Set([0, 1, 2, 3, 4, 5, 6, 17, 12, 13]);
-        ElementNamespace.mrCompatibilityGroup = new Set([8, 9, 7, 12, 14, 13, 10, 12, 11, 15, 17, 27]);
+        const elementTypesById = new Map(ElementNamespace.elementTypes.map(t => [t.id, t]));
+        function getElementType(id) {
+            return elementTypesById.get(id);
+        }
+        ElementNamespace.getElementType = getElementType;
+        ElementNamespace.mtCompatibilityGroup = new Set([0, 1, 2, 3, 4, 5, 6, 17, 12, 13, 29, 40]);
+        ElementNamespace.mrCompatibilityGroup = new Set([8, 9, 7, 12, 14, 13, 10, 11, 15, 17, 27, 29, 30, 38, 39]);
         ElementNamespace.eCompatibilityGroup = new Set([20, 21, 24, 23, 22, 19, 26, 25, 27]);
         ElementNamespace.oCompatibilityGroup = new Set([28, 27]);
+        ElementNamespace.hCompatibilityGroup = new Set([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
         function isCompatible(e1, e2, graph) {
+            var _a, _b, _c, _d;
             if (e1 === null || e2 === null || e1.id === e2.id)
                 return false;
             let mtCompatible = ElementNamespace.mtCompatibilityGroup.has(e1.type) && ElementNamespace.mtCompatibilityGroup.has(e2.type);
             let mrCompatible = ElementNamespace.mrCompatibilityGroup.has(e1.type) && ElementNamespace.mrCompatibilityGroup.has(e2.type);
             let eCompatible = ElementNamespace.eCompatibilityGroup.has(e1.type) && ElementNamespace.eCompatibilityGroup.has(e2.type);
             let oCompatible = ElementNamespace.oCompatibilityGroup.has(e1.type) && ElementNamespace.oCompatibilityGroup.has(e2.type);
-            let maxSourceBonds = ElementNamespace.elementTypes[e1.type].maxConnections;
-            let maxTargetBonds = ElementNamespace.elementTypes[e2.type].maxConnections;
+            let hCompatible = ElementNamespace.hCompatibilityGroup.has(e1.type) && ElementNamespace.hCompatibilityGroup.has(e2.type);
+            let maxSourceBonds = (_b = (_a = getElementType(e1.type)) === null || _a === void 0 ? void 0 : _a.maxConnections) !== null && _b !== void 0 ? _b : 0;
+            let maxTargetBonds = (_d = (_c = getElementType(e2.type)) === null || _c === void 0 ? void 0 : _c.maxConnections) !== null && _d !== void 0 ? _d : 0;
             let numTargetBonds = graph.bonds.filter(b => b.target.id == e2.id || b.source.id == e2.id).length;
             let numSourceBonds = graph.bonds.filter(b => b.target.id == e1.id || b.source.id == e1.id).length;
             let edgesLikeThisCount = graph.bonds.filter(b => (b.target.id == e1.id && b.source.id == e2.id) || (b.target.id == e2.id && b.source.id == e1.id)).length;
-            return (mtCompatible || mrCompatible || eCompatible || oCompatible) && (numSourceBonds < maxSourceBonds) && (numTargetBonds < maxTargetBonds) && (edgesLikeThisCount === 0);
+            return (mtCompatible || mrCompatible || eCompatible || oCompatible || hCompatible) && (numSourceBonds < maxSourceBonds) && (numTargetBonds < maxTargetBonds) && (edgesLikeThisCount === 0);
         }
         ElementNamespace.isCompatible = isCompatible;
     })(ElementNamespace = exports.ElementNamespace || (exports.ElementNamespace = {}));
@@ -280,6 +300,8 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             this.selectedElements = [];
             this.copiedElements = [];
             this.copiedEdges = [];
+            this.draggingLeverBond = null;
+            this.pendingLeverOffset = null;
             this.ctrlPressed = false;
             this.highestElemId = systemDiagram.nodes.length + 1;
             this.edgeCircle = this.svgG.append("circle");
@@ -296,10 +318,20 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             return [].concat(this.selectedElements).concat(this.selectedBonds);
         }
         moveIndicator(e) {
+            if (this.draggingLeverBond) {
+                return;
+            }
             d3.event.stopPropagation();
             let coordinates = d3.mouse(d3.event.currentTarget);
             let x = coordinates[0];
             let y = coordinates[1];
+            if (this.isLever(e)) {
+                let maxOff = this.getMaxPortOffset(e);
+                let lx = Math.max(-maxOff, Math.min(maxOff, x));
+                this.edgeCircle.attr("cx", e.x + lx).attr("cy", e.y);
+                this.rejectX.attr("transform", "translate(" + (e.x + lx) + "," + e.y + ") rotate(45)");
+                return;
+            }
             let theta = (Math.atan2(x, y) + (3 * Math.PI / 2)) % (2 * Math.PI);
             let fourth = 1 / 4 * Math.PI;
             let s = 30;
@@ -323,9 +355,17 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             this.edgeOrigin = sourceNode;
             if (sourceNode == null) {
                 this.dragBond.classed("hidden", true);
+                this.pendingLeverOffset = null;
             }
             else {
-                this.dragBond.attr("d", "M" + sourceNode.x + "," + sourceNode.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
+                let sx = sourceNode.x;
+                if (this.isLever(sourceNode)) {
+                    let maxOff = this.getMaxPortOffset(sourceNode);
+                    let mx = d3.mouse(this.svgG.node())[0];
+                    this.pendingLeverOffset = Math.max(-maxOff, Math.min(maxOff, mx - sourceNode.x));
+                    sx += this.pendingLeverOffset;
+                }
+                this.dragBond.attr("d", "M" + sx + "," + sourceNode.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
                 this.dragBond.classed("hidden", false);
             }
         }
@@ -353,10 +393,11 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             group.attr("style", "fill:inherit;")
                 .attr("index", function (d, i) { return d.id.toString(); });
             let edgeHover = group.append("rect");
-            edgeHover.attr("width", "80px")
-                .attr("height", "80px")
-                .attr("x", "-40px")
-                .attr("y", "-40px")
+            edgeHover
+                .attr("width", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "180px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "128px" : "80px"))
+                .attr("height", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "64px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "76px" : "80px"))
+                .attr("x", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-90px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-64px" : "-40px"))
+                .attr("y", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-32px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-38px" : "-40px"))
                 .classed("edgeHover", true)
                 .on("mousemove", function (e) {
                 graph.moveSelectionRect();
@@ -378,31 +419,72 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             let hoverBox = group.append("g");
             let box = hoverBox.append("rect");
             box.classed("outline", true)
-                .attr("width", "60px")
-                .attr("height", "60px")
-                .attr("x", "-30px")
-                .attr("y", "-30px");
-            let image = hoverBox.append("image");
-            image.attr("href", function (d) { return "/images/elements/" + ElementNamespace_1.ElementNamespace.elementTypes[d.type].image + ".svg"; })
+                .attr("width", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "160px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "108px" : "60px"))
+                .attr("height", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "44px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "62px" : "60px"))
+                .attr("x", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-80px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-54px" : "-30px"))
+                .attr("y", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-22px" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-31px" : "-30px"));
+            let image = hoverBox.filter((d) => !this.isLever(d)).append("image");
+            image.attr("href", function (d) { var _a, _b; return "/images/elements/" + ((_b = (_a = ElementNamespace_1.ElementNamespace.getElementType(d.type)) === null || _a === void 0 ? void 0 : _a.image) !== null && _b !== void 0 ? _b : "unknown") + ".svg"; })
                 .classed("hoverImg", true)
                 .attr("x", "-25px")
                 .attr("y", "-25px")
                 .attr("preserveAspectRatio", "xMidYMid meet")
                 .attr("height", "50px")
                 .attr("width", "50px");
+            let leverG = hoverBox.filter((d) => d.type === SystemDiagramDisplay.LEVER_TYPE).append("g")
+                .classed("leverBeamGraphic", true);
+            leverG.append("line")
+                .attr("x1", -SystemDiagramDisplay.LEVER_MAX_OFFSET)
+                .attr("y1", 0)
+                .attr("x2", SystemDiagramDisplay.LEVER_MAX_OFFSET)
+                .attr("y2", 0)
+                .attr("stroke", "#0f172a")
+                .attr("stroke-width", "3.5")
+                .attr("stroke-linecap", "round");
+            leverG.append("polygon")
+                .attr("points", "0,2 -8,15 8,15")
+                .attr("fill", "#0f172a");
+            let leverHit = leverG.append("rect")
+                .attr("x", "-74px")
+                .attr("y", "-17px")
+                .attr("width", "148px")
+                .attr("height", "34px")
+                .attr("fill", "transparent");
+            let pulleyG = hoverBox.filter((d) => d.type === SystemDiagramDisplay.PULLEY_TYPE).append("g")
+                .classed("pulleyWheelGraphic", true);
+            pulleyG.append("circle")
+                .attr("cx", 0)
+                .attr("cy", 0)
+                .attr("r", 25)
+                .attr("fill", "#ffffff")
+                .attr("stroke", "#0f172a")
+                .attr("stroke-width", "2.4");
+            pulleyG.append("polygon")
+                .attr("points", "0,2 -6,14 6,14")
+                .attr("fill", "#0f172a");
+            pulleyG.append("circle")
+                .attr("cx", 0)
+                .attr("cy", 0)
+                .attr("r", 2.5)
+                .attr("fill", "#0f172a");
+            let pulleyHit = pulleyG.append("rect")
+                .attr("x", "-48px")
+                .attr("y", "-25px")
+                .attr("width", "96px")
+                .attr("height", "50px")
+                .attr("fill", "transparent");
             let asterisk = newElements.append("text");
             asterisk
                 .text("*")
-                .attr("x", "16")
-                .attr("y", "-13")
+                .attr("x", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "66" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "40" : "16"))
+                .attr("y", (d) => d.type === SystemDiagramDisplay.LEVER_TYPE ? "-8" : (d.type === SystemDiagramDisplay.PULLEY_TYPE ? "-15" : "-13"))
                 .style("font-size", "30px")
                 .style("display", e => {
                 return e.modifiers.length > 0 ? "block" : "none";
             });
-            group.selectAll("text").html(null);
             group.each(function (d) {
                 if (d.velocity != 0) {
-                    let text = group.append("text");
+                    let text = d3.select(this).append("text");
                     text.text((d) => graph.velocityMap[d.velocity])
                         .each(function (d) {
                         if (d.velocity != 0) {
@@ -425,14 +507,59 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
                         }
                     })
                         .attr("x", (d) => {
-                        return d.velocity != 0 ? graph.velocityOffsets[d.velocity - 1][0] : 0;
+                        if (d.velocity == 0)
+                            return 0;
+                        let baseX = graph.velocityOffsets[d.velocity - 1][0];
+                        if (d.type === SystemDiagramDisplay.LEVER_TYPE) {
+                            if (d.velocity === 3 || d.velocity === 4)
+                                return 86;
+                            if (d.velocity === 7 || d.velocity === 8)
+                                return -86;
+                        }
+                        else if (d.type === SystemDiagramDisplay.PULLEY_TYPE) {
+                            if (d.velocity === 3 || d.velocity === 4)
+                                return 60;
+                            if (d.velocity === 7 || d.velocity === 8)
+                                return -60;
+                        }
+                        return baseX;
                     })
                         .attr("y", (d) => {
-                        return d.velocity != 0 ? graph.velocityOffsets[d.velocity - 1][1] : 0;
+                        if (d.velocity == 0)
+                            return 0;
+                        let baseY = graph.velocityOffsets[d.velocity - 1][1];
+                        if (d.type === SystemDiagramDisplay.LEVER_TYPE && (d.velocity === 5 || d.velocity === 6)) {
+                            return 34;
+                        }
+                        else if (d.type === SystemDiagramDisplay.PULLEY_TYPE) {
+                            if (d.velocity === 1 || d.velocity === 2)
+                                return -40;
+                            if (d.velocity === 5 || d.velocity === 6)
+                                return 42;
+                        }
+                        return baseY;
                     });
                 }
             });
             image.on("mouseenter", function () {
+                graph.edgeCircle.style("display", "none");
+            })
+                .on("mouseup", function (d) {
+                graph.nodeMouseUp.call(graph, d);
+            })
+                .on("mouseleave", function (e) {
+                graph.setEdgeMarkerVisible.call(graph, e);
+            });
+            leverHit.on("mouseenter", function () {
+                graph.edgeCircle.style("display", "none");
+            })
+                .on("mouseup", function (d) {
+                graph.nodeMouseUp.call(graph, d);
+            })
+                .on("mouseleave", function (e) {
+                graph.setEdgeMarkerVisible.call(graph, e);
+            });
+            pulleyHit.on("mouseenter", function () {
                 graph.edgeCircle.style("display", "none");
             })
                 .on("mouseup", function (d) {
@@ -456,49 +583,382 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             })
                 .call(this.edgeDrag);
         }
+        isLever(el) {
+            if (el == null)
+                return false;
+            let t = el.type;
+            return t === SystemDiagramDisplay.LEVER_TYPE || t === SystemDiagramDisplay.PULLEY_TYPE;
+        }
+        getMaxPortOffset(el) {
+            return (el === null || el === void 0 ? void 0 : el.type) === SystemDiagramDisplay.PULLEY_TYPE
+                ? SystemDiagramDisplay.PULLEY_MAX_OFFSET
+                : SystemDiagramDisplay.LEVER_MAX_OFFSET;
+        }
+        getLeverOffsetForBond(bond, leverEl) {
+            let maxOff = this.getMaxPortOffset(leverEl);
+            if (bond.leverOffset !== null && bond.leverOffset !== undefined && !isNaN(bond.leverOffset)) {
+                return Math.max(-maxOff, Math.min(maxOff, bond.leverOffset));
+            }
+            let other = bond.source.id === leverEl.id ? bond.target : bond.source;
+            if (SystemDiagramDisplay.ROTATIONAL_TYPES.has(other.type)) {
+                return 0;
+            }
+            return Math.max(-maxOff, Math.min(maxOff, other.x - leverEl.x));
+        }
+        getBondEndpoints(d) {
+            let sx = this.isLever(d.source) ? d.source.x + this.getLeverOffsetForBond(d, d.source) : d.source.x;
+            let sy = d.source.y;
+            let tx = this.isLever(d.target) ? d.target.x + this.getLeverOffsetForBond(d, d.target) : d.target.x;
+            let ty = d.target.y;
+            if (!this.isLever(d.source)) {
+                let off = this.getEdgePosition(d.source, { x: tx, y: ty });
+                sx = d.source.x + off[0];
+                sy = d.source.y + off[1];
+            }
+            if (!this.isLever(d.target)) {
+                let off = this.getEdgePosition(d.target, { x: sx, y: sy });
+                tx = d.target.x + off[0];
+                ty = d.target.y + off[1];
+            }
+            return [sx, sy, tx, ty];
+        }
+        getLeverBoxExitPoint(leverEl, portX, portY, otherX, otherY) {
+            let dx = otherX - portX;
+            let dy = otherY - portY;
+            if (dx === 0 && dy === 0)
+                return null;
+            let minX = leverEl.x - 80;
+            let maxX = leverEl.x + 80;
+            let minY = leverEl.y - 22;
+            let maxY = leverEl.y + 22;
+            let bestT = Infinity;
+            if (dx > 0)
+                bestT = Math.min(bestT, (maxX - portX) / dx);
+            else if (dx < 0)
+                bestT = Math.min(bestT, (minX - portX) / dx);
+            if (dy > 0)
+                bestT = Math.min(bestT, (maxY - portY) / dy);
+            else if (dy < 0)
+                bestT = Math.min(bestT, (minY - portY) / dy);
+            if (!isFinite(bestT) || bestT <= 0)
+                return null;
+            bestT = Math.min(1, bestT);
+            return [portX + bestT * dx, portY + bestT * dy];
+        }
+        appendFormattedArmLabel(textEl, rawArm) {
+            let unsigned = rawArm.replace(/^[+-]/, "").trim();
+            let match = /^([A-Za-z\u0370-\u03FF]+)_?([A-Za-z0-9]+)$/.exec(unsigned);
+            if (match) {
+                textEl.text(match[1]);
+                textEl.append("tspan")
+                    .attr("baseline-shift", "sub")
+                    .style("font-size", "9.5px")
+                    .text(match[2]);
+            }
+            else {
+                textEl.text(unsigned);
+            }
+        }
         pathExtraRendering(paths, pathGroup) {
             let graph = this;
             paths.classed("hoverablePath", true);
             this.svgG.selectAll("g:not(.boglElem) > g > .velocityArrow").remove();
-            paths.each((e, i) => {
-                if (e.velocity != 0) {
-                    let velocityClass = "";
-                    let xOffset = 0;
-                    let yOffset = 0;
-                    let mult = Math.abs(Math.cos((Math.atan2(e.source.y - e.target.y, e.target.x - e.source.x) + Math.PI) % (2 * Math.PI)));
-                    let v = e.velocity;
-                    if (v == 2 || v == 3) {
-                        velocityClass = "topVelocity";
-                        yOffset = -7 * mult;
-                        xOffset = -3;
+            this.svgG.selectAll("g:not(.boglElem) > g > .leverBadgeGroup").remove();
+            this.svgG.selectAll("#leverOverlayGroup").remove();
+            let leverOverlayG = this.svgG.append("g").attr("id", "leverOverlayGroup");
+            let leverGroups = new Map();
+            paths.each((e) => {
+                var _a;
+                if (graph.isLever(e.source) || graph.isLever(e.target)) {
+                    let leverEl = (graph.isLever(e.source) ? e.source : e.target);
+                    let otherEl = graph.isLever(e.source) ? e.target : e.source;
+                    let off = graph.getLeverOffsetForBond(e, leverEl);
+                    let px = leverEl.x + off;
+                    let py = leverEl.y;
+                    let armStr = ((_a = e.leverArm) !== null && _a !== void 0 ? _a : "").trim();
+                    let isSelected = graph.selectedBonds.includes(e);
+                    let isZero = armStr === "0" || (armStr === "" && Math.abs(off) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP);
+                    if (!leverGroups.has(leverEl.id)) {
+                        leverGroups.set(leverEl.id, { leverEl, items: [] });
                     }
-                    else if (v == 4) {
-                        velocityClass = "rightVelocityMath";
-                        yOffset = 7 * mult;
-                        xOffset = 0;
+                    leverGroups.get(leverEl.id).items.push({
+                        bond: e,
+                        off,
+                        px,
+                        py,
+                        otherX: otherEl.x,
+                        otherY: otherEl.y,
+                        armStr,
+                        isSelected,
+                        isZero
+                    });
+                }
+            });
+            let drawDimBracket = (x1, x2, beamY, dimY, item, drawPivotWitness) => {
+                let lineStroke = item.isSelected ? "#2563eb" : "#334155";
+                let textFill = item.isSelected ? "#2563eb" : "#0f172a";
+                let minX = Math.min(x1, x2);
+                let maxX = Math.max(x1, x2);
+                let midX = (minX + maxX) / 2;
+                if (drawPivotWitness) {
+                    leverOverlayG.append("line")
+                        .classed("leverWitnessLine", true)
+                        .attr("x1", item.px)
+                        .attr("y1", beamY - 4)
+                        .attr("x2", item.px)
+                        .attr("y2", dimY)
+                        .attr("stroke", "#94a3b8")
+                        .attr("stroke-width", "1")
+                        .attr("stroke-dasharray", "2,2")
+                        .style("pointer-events", "none");
+                }
+                leverOverlayG.append("line")
+                    .classed("leverDimLine", true)
+                    .attr("x1", minX + 2)
+                    .attr("y1", dimY)
+                    .attr("x2", maxX - 2)
+                    .attr("y2", dimY)
+                    .attr("stroke", lineStroke)
+                    .attr("stroke-width", item.isSelected ? "1.8" : "1.3")
+                    .style("pointer-events", "none");
+                if (maxX - minX >= 14) {
+                    leverOverlayG.append("polygon")
+                        .classed("leverDimArrow", true)
+                        .attr("points", `${minX},${dimY} ${minX + 6},${dimY - 3} ${minX + 6},${dimY + 3}`)
+                        .attr("fill", lineStroke)
+                        .style("pointer-events", "none");
+                    leverOverlayG.append("polygon")
+                        .classed("leverDimArrow", true)
+                        .attr("points", `${maxX},${dimY} ${maxX - 6},${dimY - 3} ${maxX - 6},${dimY + 3}`)
+                        .attr("fill", lineStroke)
+                        .style("pointer-events", "none");
+                }
+                let unsignedLen = item.armStr.replace(/^[+-]/, "").trim().length;
+                let haloW = Math.max(18, unsignedLen * 7 + 8);
+                let dimG = leverOverlayG.append("g")
+                    .classed("leverDimGroup", true)
+                    .attr("transform", `translate(${midX},${dimY})`)
+                    .style("cursor", "pointer")
+                    .style("pointer-events", "all")
+                    .on("mousedown", function () {
+                    d3.event.stopPropagation();
+                    graph.pathMouseDown.call(graph, item.bond);
+                    graph.updateMenus();
+                });
+                dimG.append("rect")
+                    .classed("leverDimHalo", true)
+                    .attr("x", -haloW / 2)
+                    .attr("y", -7.5)
+                    .attr("width", haloW)
+                    .attr("height", 15)
+                    .attr("rx", 2)
+                    .attr("fill", "#ffffff")
+                    .attr("fill-opacity", "0.96");
+                let txt = dimG.append("text")
+                    .classed("leverDimLabel", true)
+                    .attr("x", 0)
+                    .attr("y", 3.5)
+                    .attr("text-anchor", "middle")
+                    .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                    .style("font-size", "12.5px")
+                    .style("font-weight", "400")
+                    .style("fill", textFill)
+                    .style("paint-order", "stroke")
+                    .style("stroke", "#ffffff")
+                    .style("stroke-width", "3px");
+                graph.appendFormattedArmLabel(txt, item.armStr);
+            };
+            let drawZeroPivotLabel = (leverEl, item) => {
+                let textFill = item.isSelected ? "#2563eb" : "#0f172a";
+                let dimG = leverOverlayG.append("g")
+                    .classed("leverDimGroup", true)
+                    .attr("transform", `translate(${leverEl.x},${leverEl.y + 18})`)
+                    .style("cursor", "pointer")
+                    .style("pointer-events", "all")
+                    .on("mousedown", function () {
+                    d3.event.stopPropagation();
+                    graph.pathMouseDown.call(graph, item.bond);
+                    graph.updateMenus();
+                });
+                dimG.append("rect")
+                    .classed("leverDimHalo", true)
+                    .attr("x", -9)
+                    .attr("y", -7.5)
+                    .attr("width", 18)
+                    .attr("height", 15)
+                    .attr("rx", 2)
+                    .attr("fill", "#ffffff")
+                    .attr("fill-opacity", "0.96");
+                dimG.append("text")
+                    .classed("leverDimLabel", true)
+                    .attr("x", 0)
+                    .attr("y", 3.5)
+                    .attr("text-anchor", "middle")
+                    .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                    .style("font-size", "12.5px")
+                    .style("font-weight", "400")
+                    .style("fill", textFill)
+                    .style("paint-order", "stroke")
+                    .style("stroke", "#ffffff")
+                    .style("stroke-width", "3px")
+                    .text("0");
+            };
+            leverGroups.forEach(({ leverEl, items }) => {
+                let isLeverEl = leverEl.type === SystemDiagramDisplay.LEVER_TYPE;
+                let nonZero = items.filter(it => it.armStr !== "" && it.armStr !== "0" && Math.abs(it.off) > SystemDiagramDisplay.LEVER_PIVOT_SNAP);
+                let leftItems = nonZero.filter(it => it.off < 0).sort((a, b) => Math.abs(a.off) - Math.abs(b.off));
+                let rightItems = nonZero.filter(it => it.off > 0).sort((a, b) => Math.abs(a.off) - Math.abs(b.off));
+                if (isLeverEl) {
+                    for (const item of items) {
+                        let exitPt = graph.getLeverBoxExitPoint(leverEl, item.px, item.py, item.otherX, item.otherY);
+                        if (exitPt) {
+                            leverOverlayG.append("line")
+                                .classed("leverInnerConnector", true)
+                                .attr("x1", item.px)
+                                .attr("y1", item.py)
+                                .attr("x2", exitPt[0])
+                                .attr("y2", exitPt[1])
+                                .attr("stroke", item.isSelected ? "#2563eb" : "#475569")
+                                .attr("stroke-width", "1.8")
+                                .attr("stroke-dasharray", "3,3")
+                                .style("pointer-events", "none");
+                        }
                     }
-                    else if (v == 5) {
-                        velocityClass = "rightVelocityMath";
-                        yOffset = 7 * mult;
-                        xOffset = -3;
+                    let baseDimY = leverEl.y - 38;
+                    let tierStep = 22;
+                    let maxTier = Math.max(leftItems.length, rightItems.length);
+                    if (maxTier > 0) {
+                        let topWitnessY = baseDimY - (maxTier - 1) * tierStep - 6;
+                        leverOverlayG.append("line")
+                            .classed("leverWitnessLine", true)
+                            .attr("x1", leverEl.x)
+                            .attr("y1", leverEl.y - 4)
+                            .attr("x2", leverEl.x)
+                            .attr("y2", topWitnessY)
+                            .attr("stroke", "#94a3b8")
+                            .attr("stroke-width", "1")
+                            .attr("stroke-dasharray", "2,2")
+                            .style("pointer-events", "none");
                     }
-                    else if (v == 6) {
-                        velocityClass = "bottomVelocityMath";
-                        yOffset = 7 * mult;
-                        xOffset = 3;
+                    leftItems.forEach((item, idx) => {
+                        drawDimBracket(item.px, leverEl.x, leverEl.y, baseDimY - idx * tierStep, item, true);
+                    });
+                    rightItems.forEach((item, idx) => {
+                        drawDimBracket(leverEl.x, item.px, leverEl.y, baseDimY - idx * tierStep, item, true);
+                    });
+                }
+                else {
+                    if (leftItems.length <= 1 && rightItems.length <= 1) {
+                        for (const item of nonZero) {
+                            let sign = Math.sign(item.off);
+                            let lineStroke = item.isSelected ? "#2563eb" : "#334155";
+                            let textFill = item.isSelected ? "#2563eb" : "#0f172a";
+                            let endX = item.px - sign * 5.5;
+                            leverOverlayG.append("line")
+                                .classed("leverDimLine", true)
+                                .attr("x1", leverEl.x)
+                                .attr("y1", leverEl.y)
+                                .attr("x2", endX)
+                                .attr("y2", leverEl.y)
+                                .attr("stroke", lineStroke)
+                                .attr("stroke-width", item.isSelected ? "1.8" : "1.4")
+                                .style("pointer-events", "none");
+                            if (Math.abs(item.off) >= 12) {
+                                let tipX = endX;
+                                let baseX = tipX - sign * 6;
+                                leverOverlayG.append("polygon")
+                                    .classed("leverDimArrow", true)
+                                    .attr("points", `${tipX},${leverEl.y} ${baseX},${leverEl.y - 3} ${baseX},${leverEl.y + 3}`)
+                                    .attr("fill", lineStroke)
+                                    .style("pointer-events", "none");
+                            }
+                            let lblX = leverEl.x + (Math.abs(item.off) < 22 ? sign * 14 : item.off / 2);
+                            let lblY = leverEl.y - 12;
+                            let unsignedLen = item.armStr.replace(/^[+-]/, "").trim().length;
+                            let haloW = Math.max(16, unsignedLen * 7 + 6);
+                            let dimG = leverOverlayG.append("g")
+                                .classed("leverDimGroup", true)
+                                .attr("transform", `translate(${lblX},${lblY})`)
+                                .style("cursor", "pointer")
+                                .style("pointer-events", "all")
+                                .on("mousedown", function () {
+                                d3.event.stopPropagation();
+                                graph.pathMouseDown.call(graph, item.bond);
+                                graph.updateMenus();
+                            });
+                            dimG.append("rect")
+                                .classed("leverDimHalo", true)
+                                .attr("x", -haloW / 2)
+                                .attr("y", -7.5)
+                                .attr("width", haloW)
+                                .attr("height", 15)
+                                .attr("rx", 2)
+                                .attr("fill", "#ffffff")
+                                .attr("fill-opacity", "0.96");
+                            let txt = dimG.append("text")
+                                .classed("leverDimLabel", true)
+                                .attr("x", 0)
+                                .attr("y", 3.5)
+                                .attr("text-anchor", "middle")
+                                .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                                .style("font-size", "12.5px")
+                                .style("font-weight", "400")
+                                .style("fill", textFill)
+                                .style("paint-order", "stroke")
+                                .style("stroke", "#ffffff")
+                                .style("stroke-width", "3px");
+                            graph.appendFormattedArmLabel(txt, item.armStr);
+                        }
                     }
-                    else if (v == 7) {
-                        velocityClass = "bottomVelocity";
-                        yOffset = 7 * mult;
-                        xOffset = 0;
+                    else {
+                        let baseDimY = leverEl.y - 44;
+                        let tierStep = 20;
+                        let maxTier = Math.max(leftItems.length, rightItems.length);
+                        if (maxTier > 0) {
+                            let topWitnessY = baseDimY - (maxTier - 1) * tierStep - 6;
+                            leverOverlayG.append("line")
+                                .classed("leverWitnessLine", true)
+                                .attr("x1", leverEl.x)
+                                .attr("y1", leverEl.y - 4)
+                                .attr("x2", leverEl.x)
+                                .attr("y2", topWitnessY)
+                                .attr("stroke", "#94a3b8")
+                                .attr("stroke-width", "1")
+                                .attr("stroke-dasharray", "2,2")
+                                .style("pointer-events", "none");
+                        }
+                        leftItems.forEach((item, idx) => {
+                            drawDimBracket(item.px, leverEl.x, leverEl.y, baseDimY - idx * tierStep, item, true);
+                        });
+                        rightItems.forEach((item, idx) => {
+                            drawDimBracket(leverEl.x, item.px, leverEl.y, baseDimY - idx * tierStep, item, true);
+                        });
                     }
-                    else if (v == 1 || v == 8) {
-                        velocityClass = "leftVelocity";
-                        yOffset = -7 * mult;
-                        xOffset = 0;
+                }
+                for (const item of items) {
+                    if (item.armStr === "0") {
+                        drawZeroPivotLabel(leverEl, item);
                     }
-                    d3.select(paths[0][i].parentNode).append("text").classed("velocityArrow " + velocityClass + " velocity_" + v + "_edge", true)
-                        .text(graph.velocityMap[e.velocity]).attr("x", (e.target.x - e.source.x) / 2 + e.source.x + xOffset).attr("y", (e.target.y - e.source.y) / 2 + e.source.y + yOffset);
+                }
+                for (const item of items) {
+                    leverOverlayG.append("circle")
+                        .classed("leverPortDot", true)
+                        .classed("leverPortSelected", item.isSelected)
+                        .attr("cx", item.px)
+                        .attr("cy", item.py)
+                        .attr("r", item.isSelected ? 6.5 : 5)
+                        .attr("fill", item.isSelected ? "#2563eb" : "#334155")
+                        .attr("stroke", "#ffffff")
+                        .attr("stroke-width", "1.5")
+                        .style("cursor", "ew-resize")
+                        .on("mousedown", function () {
+                        d3.event.stopPropagation();
+                        graph.justClickedEdge = true;
+                        graph.setSelection([], [item.bond]);
+                        graph.draggingLeverBond = item.bond;
+                        graph.updateGraph();
+                        graph.updateMenus();
+                    });
                 }
             });
         }
@@ -507,7 +967,10 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
                 let allAllowedModifiers = [];
                 let selectedModifiers = [0, 0, 0, 0, 0, 0, 0];
                 for (const e of this.selectedElements) {
-                    allAllowedModifiers = allAllowedModifiers.concat(ElementNamespace_1.ElementNamespace.elementTypes[e.type].allowedModifiers);
+                    const elemType = ElementNamespace_1.ElementNamespace.getElementType(e.type);
+                    if (elemType) {
+                        allAllowedModifiers = allAllowedModifiers.concat(elemType.allowedModifiers);
+                    }
                     e.modifiers.forEach(m => selectedModifiers[m]++);
                 }
                 selectedModifiers = selectedModifiers.map(m => {
@@ -526,15 +989,89 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
                 DotNet.invokeMethodAsync("BoGLWeb", "ClearCheckboxes");
                 DotNet.invokeMethodAsync("BoGLWeb", "SetDisabled", []);
             }
+            this.updateLeverArmPanel();
+        }
+        updateLeverArmPanel() {
+            var _a, _b, _c;
+            let singleBond = (this.selectedBonds.length === 1 && this.selectedElements.length === 0) ? this.selectedBonds[0] : null;
+            let singleLever = (this.selectedElements.length === 1 && this.selectedBonds.length === 0 && this.isLever(this.selectedElements[0]))
+                ? this.selectedElements[0] : null;
+            let leverEl = null;
+            if (singleBond && (this.isLever(singleBond.source) || this.isLever(singleBond.target))) {
+                leverEl = (this.isLever(singleBond.source) ? singleBond.source : singleBond.target);
+            }
+            else if (singleLever) {
+                leverEl = singleLever;
+            }
+            if (!leverEl) {
+                DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({ visible: false }));
+                return;
+            }
+            let attached = this.bonds.filter(b => b.source.id === leverEl.id || b.target.id === leverEl.id);
+            let allArms = attached.map(b => {
+                var _a, _b, _c;
+                let other = (b.source.id === leverEl.id ? b.target : b.source);
+                let otherName = (_b = (_a = ElementNamespace_1.ElementNamespace.getElementType(other.type)) === null || _a === void 0 ? void 0 : _a.name) !== null && _b !== void 0 ? _b : ("Elem " + other.id);
+                return {
+                    sourceId: b.source.id,
+                    targetId: b.target.id,
+                    label: otherName + " #" + other.id,
+                    offsetPx: Math.round(this.getLeverOffsetForBond(b, leverEl)),
+                    armText: (_c = b.leverArm) !== null && _c !== void 0 ? _c : ""
+                };
+            });
+            if (singleBond) {
+                let other = (singleBond.source.id === leverEl.id ? singleBond.target : singleBond.source);
+                let otherName = (_b = (_a = ElementNamespace_1.ElementNamespace.getElementType(other.type)) === null || _a === void 0 ? void 0 : _a.name) !== null && _b !== void 0 ? _b : ("Elem " + other.id);
+                let off = Math.round(this.getLeverOffsetForBond(singleBond, leverEl));
+                DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({
+                    visible: true,
+                    mode: "bond",
+                    title: otherName + " #" + other.id,
+                    sourceId: singleBond.source.id,
+                    targetId: singleBond.target.id,
+                    offsetPx: off,
+                    armText: (_c = singleBond.leverArm) !== null && _c !== void 0 ? _c : "",
+                    allArms
+                }));
+            }
+            else {
+                let isPulley = leverEl.type === SystemDiagramDisplay.PULLEY_TYPE;
+                DotNet.invokeMethodAsync("BoGLWeb", "SetLeverArmState", JSON.stringify({
+                    visible: true,
+                    mode: "lever",
+                    title: isPulley ? "Pulley Arms" : "Lever Arms",
+                    sourceId: -1,
+                    targetId: -1,
+                    offsetPx: 0,
+                    armText: "",
+                    allArms
+                }));
+            }
         }
         updateVelocityMenu() {
-            DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", this.selectedElements.length == 0 && this.selectedBonds.length == 0);
+            var _a;
+            const hasVelocityTarget = this.selectedElements.some(el => { var _a; return (_a = ElementNamespace_1.ElementNamespace.getElementType(el.type)) === null || _a === void 0 ? void 0 : _a.velocityAllowed; });
+            DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityDisabled", !hasVelocityTarget);
             let velocities = [];
-            for (const el of this.getSelection()) {
+            for (const el of this.selectedElements) {
+                if (!((_a = ElementNamespace_1.ElementNamespace.getElementType(el.type)) === null || _a === void 0 ? void 0 : _a.velocityAllowed)) {
+                    continue;
+                }
                 if (velocities.find(e => e == el.velocity) == null) {
                     velocities.push(el.velocity);
                 }
             }
+            let kind = "mixed";
+            if (this.selectedElements.length > 0) {
+                let allRot = this.selectedElements.every(el => SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
+                let noneRot = this.selectedElements.every(el => !SystemDiagramDisplay.ROTATIONAL_TYPES.has(el.type));
+                if (allRot)
+                    kind = "rotary";
+                else if (noneRot)
+                    kind = "element";
+            }
+            DotNet.invokeMethodAsync("BoGLWeb", "SetVelocityContext", kind);
             DotNet.invokeMethodAsync("BoGLWeb", "SetVelocity", velocities);
         }
         pathMouseDown(bond) {
@@ -550,10 +1087,22 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
         }
         handleEdgeUp(el) {
             d3.event.stopPropagation();
+            if (this.draggingLeverBond) {
+                this.draggingLeverBond = null;
+                this.justClickedEdge = false;
+                this.updateMenus();
+                return;
+            }
             if (this.handleAreaSelectionEnd())
                 return;
             if (this.edgeOrigin && el !== this.edgeOrigin) {
-                this.addBond(this.edgeOrigin, el);
+                let dropOffset = null;
+                if (this.isLever(el)) {
+                    let maxOff = this.getMaxPortOffset(el);
+                    let mx = d3.mouse(this.svgG.node())[0];
+                    dropOffset = Math.max(-maxOff, Math.min(maxOff, mx - el.x));
+                }
+                this.addBond(this.edgeOrigin, el, dropOffset);
             }
             else if (!this.edgeOrigin) {
                 this.setFollowingEdge(el);
@@ -564,6 +1113,12 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             d3.event.stopPropagation();
             this.mouseDownNode = el;
             if (this.edgeOrigin == el) {
+                if (this.draggingLeverBond) {
+                    this.draggingLeverBond = null;
+                    this.justClickedEdge = false;
+                    this.updateMenus();
+                    return;
+                }
                 this.setFollowingEdge(null);
             }
             this.justDragged = false;
@@ -572,19 +1127,61 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             this.selectedElements = elList;
             this.selectedBonds = bondList;
         }
-        addBond(source, target) {
+        assignDefaultLeverPort(bond, leverEl, otherEl, dropOffset) {
+            if (SystemDiagramDisplay.ROTATIONAL_TYPES.has(otherEl.type)) {
+                bond.leverOffset = 0;
+                bond.leverArm = "0";
+                return;
+            }
+            let maxOff = this.getMaxPortOffset(leverEl);
+            let rawOff = dropOffset !== null ? dropOffset : (otherEl.x - leverEl.x);
+            rawOff = Math.round(Math.max(-maxOff, Math.min(maxOff, rawOff)));
+            if (Math.abs(rawOff) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP) {
+                bond.leverOffset = 0;
+                bond.leverArm = "0";
+                return;
+            }
+            if (leverEl.type === SystemDiagramDisplay.PULLEY_TYPE) {
+                bond.leverOffset = rawOff < 0 ? -Math.min(maxOff, Math.max(24, Math.abs(rawOff))) : Math.min(maxOff, Math.max(24, Math.abs(rawOff)));
+                bond.leverArm = rawOff < 0 ? "-r" : "r";
+                return;
+            }
+            let existingCount = this.bonds.filter(b => b !== bond && (b.source.id === leverEl.id || b.target.id === leverEl.id)).length;
+            let sym = "d" + (existingCount + 1);
+            bond.leverOffset = rawOff;
+            bond.leverArm = rawOff < 0 ? "-" + sym : sym;
+        }
+        addBond(source, target, dropOffset = null) {
             let isCompatible = ElementNamespace_1.ElementNamespace.isCompatible(source, target, this);
             if (isCompatible) {
                 let bond = new GraphBond_2.GraphBond(source, target);
+                if (this.isLever(source) || this.isLever(target)) {
+                    let leverEl = this.isLever(source) ? source : target;
+                    let otherEl = this.isLever(source) ? target : source;
+                    let chosenOff = this.isLever(source) ? this.pendingLeverOffset : dropOffset;
+                    this.assignDefaultLeverPort(bond, leverEl, otherEl, chosenOff);
+                }
                 this.bonds.push(bond);
                 let selectedElements = this.selectedElements;
                 let selectedBonds = this.selectedBonds;
                 this.setSelection([], [bond]);
+                if (this.draggingLeverBond) {
+                    this.draggingLeverBond = null;
+                    this.justClickedEdge = false;
+                    this.updateMenus();
+                    return;
+                }
                 this.setFollowingEdge(null);
                 this.updateGraph();
                 DotNet.invokeMethodAsync("BoGLWeb", "URAddSelection", [JSON.stringify(bond)], ...this.listToIDObjects([].concat(selectedElements).concat(selectedBonds)), true);
             }
             else {
+                if (this.draggingLeverBond) {
+                    this.draggingLeverBond = null;
+                    this.justClickedEdge = false;
+                    this.updateMenus();
+                    return;
+                }
                 this.setFollowingEdge(null);
                 this.updateGraph();
             }
@@ -593,10 +1190,22 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
         nodeMouseUp(el) {
             d3.event.stopPropagation();
             this.mouseDownNode = null;
+            if (this.draggingLeverBond) {
+                this.draggingLeverBond = null;
+                this.justClickedEdge = false;
+                this.updateMenus();
+                return;
+            }
             if (this.handleAreaSelectionEnd())
                 return;
             if (this.edgeOrigin !== el && this.edgeOrigin !== null) {
-                this.addBond(this.edgeOrigin, el);
+                let dropOffset = null;
+                if (this.isLever(el)) {
+                    let maxOff = this.getMaxPortOffset(el);
+                    let mx = d3.mouse(this.svgG.node())[0];
+                    dropOffset = Math.max(-maxOff, Math.min(maxOff, mx - el.x));
+                }
+                this.addBond(this.edgeOrigin, el, dropOffset);
             }
             else {
                 if (!this.justDragged) {
@@ -634,6 +1243,12 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             this.updateTopMenu();
         }
         svgMouseUp() {
+            if (this.draggingLeverBond) {
+                this.draggingLeverBond = null;
+                this.justClickedEdge = false;
+                this.updateMenus();
+                return;
+            }
             this.setFollowingEdge(null);
             let selectedElements = this.selectedElements;
             let selectedBonds = this.selectedBonds;
@@ -643,16 +1258,19 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
             else if (this.draggingElement != null) {
                 let newElementSelection;
                 let newBondSelection;
-                if (ElementNamespace_1.ElementNamespace.elementTypes[this.draggingElement].isMultiElement) {
+                const draggedType = ElementNamespace_1.ElementNamespace.getElementType(this.draggingElement);
+                if (draggedType === null || draggedType === void 0 ? void 0 : draggedType.isMultiElement) {
                     document.body.style.cursor = "auto";
                     let xycoords = d3.mouse(this.svgG.node());
-                    let multiElementType = ElementNamespace_1.ElementNamespace.elementTypes[this.draggingElement];
+                    let multiElementType = draggedType;
                     let subElementList = [];
                     let subBondList = [];
+                    let baseX = this.snapValue(xycoords[0]);
+                    let baseY = this.snapValue(xycoords[1]);
                     for (let i = 0; i < multiElementType.subElements.length; i++) {
                         let subElementType = multiElementType.subElements[i];
                         let subElementOffset = multiElementType.offsets[i];
-                        let element = new SystemDiagramElement_1.SystemDiagramElement(this.highestElemId++, subElementType, xycoords[0] + subElementOffset[0], xycoords[1] + subElementOffset[1], 0, []);
+                        let element = new SystemDiagramElement_1.SystemDiagramElement(this.highestElemId++, subElementType, baseX + subElementOffset[0], baseY + subElementOffset[1], 0, []);
                         subElementList.push(element);
                         this.elements.push(subElementList[i]);
                         this.addToSelection(element, false);
@@ -671,7 +1289,7 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
                 else {
                     document.body.style.cursor = "auto";
                     let xycoords = d3.mouse(this.svgG.node());
-                    let element = new SystemDiagramElement_1.SystemDiagramElement(this.highestElemId++, this.draggingElement, xycoords[0], xycoords[1], 0, []);
+                    let element = new SystemDiagramElement_1.SystemDiagramElement(this.highestElemId++, this.draggingElement, this.snapValue(xycoords[0]), this.snapValue(xycoords[1]), 0, []);
                     this.elements.push(element);
                     newElementSelection = [element];
                     newBondSelection = [];
@@ -797,6 +1415,57 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
         svgMouseMove() {
             this.edgeCircle.style("display", "none");
             this.rejectX.style("display", "none");
+            if (this.draggingLeverBond) {
+                let bond = this.draggingLeverBond;
+                let leverEl = this.isLever(bond.source) ? bond.source : bond.target;
+                let maxOff = this.getMaxPortOffset(leverEl);
+                let mx = d3.mouse(this.svgG.node())[0];
+                let off = Math.round(Math.max(-maxOff, Math.min(maxOff, mx - leverEl.x)));
+                this.applyLeverPortUpdate(bond, off, null);
+            }
+        }
+        applyLeverPortUpdate(bond, offsetPx, customArmText) {
+            var _a, _b;
+            let leverEl = this.isLever(bond.source) ? bond.source : (this.isLever(bond.target) ? bond.target : null);
+            let maxOff = this.getMaxPortOffset(leverEl);
+            let defaultOff = 36;
+            let defaultSym = (leverEl === null || leverEl === void 0 ? void 0 : leverEl.type) === SystemDiagramDisplay.PULLEY_TYPE ? "r" : "d1";
+            let off = offsetPx !== null
+                ? Math.round(Math.max(-maxOff, Math.min(maxOff, offsetPx)))
+                : ((_a = bond.leverOffset) !== null && _a !== void 0 ? _a : 0);
+            bond.leverOffset = off;
+            if (customArmText !== null) {
+                let trimmed = customArmText.trim();
+                if (trimmed === "0") {
+                    bond.leverOffset = 0;
+                    bond.leverArm = "0";
+                }
+                else {
+                    bond.leverArm = trimmed;
+                    if (trimmed.startsWith("-") && bond.leverOffset > 0) {
+                        bond.leverOffset = -Math.abs(bond.leverOffset || defaultOff);
+                    }
+                    else if (trimmed !== "" && !trimmed.startsWith("-") && bond.leverOffset < 0) {
+                        bond.leverOffset = Math.abs(bond.leverOffset || defaultOff);
+                    }
+                }
+            }
+            else {
+                if (Math.abs(off) <= SystemDiagramDisplay.LEVER_PIVOT_SNAP) {
+                    bond.leverOffset = 0;
+                    bond.leverArm = "0";
+                }
+                else {
+                    let prev = ((_b = bond.leverArm) !== null && _b !== void 0 ? _b : "").trim();
+                    let unsigned = prev.startsWith("-") ? prev.slice(1) : prev;
+                    if (!unsigned || unsigned === "0") {
+                        unsigned = defaultSym;
+                    }
+                    bond.leverArm = off < 0 ? "-" + unsigned : unsigned;
+                }
+            }
+            this.updateGraph();
+            this.updateLeverArmPanel();
         }
         svgKeyUp() {
             if (d3.event.keyCode == this.CTRL_KEY) {
@@ -816,7 +1485,8 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
         }
         dragmoveEdge() {
             if (this.edgeOrigin) {
-                this.dragBond.attr("d", "M" + this.edgeOrigin.x + "," + this.edgeOrigin.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
+                let sx = this.edgeOrigin.x + (this.isLever(this.edgeOrigin) && this.pendingLeverOffset != null ? this.pendingLeverOffset : 0);
+                this.dragBond.attr("d", "M" + sx + "," + this.edgeOrigin.y + "L" + d3.mouse(this.svgG.node())[0] + "," + d3.mouse(this.svgG.node())[1]);
             }
         }
         zoomed() {
@@ -830,6 +1500,12 @@ define("types/display/SystemDiagramDisplay", ["require", "exports", "types/bonds
         ;
     }
     exports.SystemDiagramDisplay = SystemDiagramDisplay;
+    SystemDiagramDisplay.LEVER_TYPE = 12;
+    SystemDiagramDisplay.PULLEY_TYPE = 29;
+    SystemDiagramDisplay.LEVER_MAX_OFFSET = 70;
+    SystemDiagramDisplay.PULLEY_MAX_OFFSET = 44;
+    SystemDiagramDisplay.LEVER_PIVOT_SNAP = 8;
+    SystemDiagramDisplay.ROTATIONAL_TYPES = new Set([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 29]);
 });
 define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/GraphBond", "types/elements/GraphElement", "types/display/SystemDiagramDisplay"], function (require, exports, GraphBond_3, GraphElement_2, SystemDiagramDisplay_1) {
     "use strict";
@@ -872,11 +1548,35 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
             this.dragAllowed = false;
             this.dragXOffset = 0;
             this.dragYOffset = 0;
+            this.dragRawDx = 0;
+            this.dragRawDy = 0;
+            this.dragInitialPositions = new Map();
             this.startedSelectionDrag = false;
+            this.gridRect = null;
+            this.gridPattern = null;
             this.elements = baseGraph.nodes || [];
             this.bonds = baseGraph.edges || [];
             svg.selectAll('*').remove();
             this.svg = svg;
+            this.gridPatternId = "canvasGrid_" + Math.random().toString(36).slice(2, 9);
+            let defs = svg.append("defs");
+            this.gridPattern = defs.append("pattern")
+                .attr("id", this.gridPatternId)
+                .attr("width", BaseGraphDisplay.GRID_SIZE)
+                .attr("height", BaseGraphDisplay.GRID_SIZE)
+                .attr("patternUnits", "userSpaceOnUse");
+            this.gridPattern.append("path")
+                .attr("d", `M ${BaseGraphDisplay.GRID_SIZE} 0 L 0 0 0 ${BaseGraphDisplay.GRID_SIZE}`)
+                .attr("fill", "none")
+                .attr("stroke", "#d8e2ec")
+                .attr("stroke-width", "1");
+            this.gridRect = svg.append("rect")
+                .attr("class", "canvasGridBg")
+                .attr("width", "100%")
+                .attr("height", "100%")
+                .attr("fill", `url(#${this.gridPatternId})`)
+                .style("pointer-events", "none")
+                .style("display", BaseGraphDisplay.snapToGrid ? null : "none");
             this.svgG = svg.append("g");
             let svgG = this.svgG;
             this.dragBond = this.svgG.append("svg:path");
@@ -1120,14 +1820,18 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
             }
             return coords;
         }
+        getBondEndpoints(d) {
+            let sourceEnd = this.getEdgePosition(d.source, d.target);
+            let targetEnd = this.getEdgePosition(d.target, d.source);
+            return [d.source.x + sourceEnd[0], d.source.y + sourceEnd[1], d.target.x + targetEnd[0], d.target.y + targetEnd[1]];
+        }
         drawPath(d) {
             if (this.startedSelectionDrag && this instanceof SystemDiagramDisplay_1.SystemDiagramDisplay) {
                 return "M" + d.source.x + "," + d.source.y + "L" + d.target.x + "," + d.target.y;
             }
             else {
-                let sourceEnd = this.getEdgePosition(d.source, d.target);
-                let targetEnd = this.getEdgePosition(d.target, d.source);
-                return "M" + (d.source.x + sourceEnd[0]) + "," + (d.source.y + sourceEnd[1]) + "L" + (d.target.x + targetEnd[0]) + "," + (d.target.y + targetEnd[1]);
+                let [x1, y1, x2, y2] = this.getBondEndpoints(d);
+                return "M" + x1 + "," + y1 + "L" + x2 + "," + y2;
             }
         }
         get drag() {
@@ -1141,6 +1845,19 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
                 graph.dragmove.call(graph, args);
             });
         }
+        snapValue(v) {
+            return BaseGraphDisplay.snapToGrid
+                ? Math.round(v / BaseGraphDisplay.GRID_SIZE) * BaseGraphDisplay.GRID_SIZE
+                : v;
+        }
+        updateGridTransform() {
+            if (this.gridRect) {
+                this.gridRect.style("display", BaseGraphDisplay.snapToGrid ? null : "none");
+            }
+            if (this.gridPattern) {
+                this.gridPattern.attr("patternTransform", "translate(" + this.svgX + ", " + this.svgY + ") scale(" + this.prevScale + ")");
+            }
+        }
         changeScale(x, y, scale) {
             this.svgX = x;
             this.svgY = y;
@@ -1150,6 +1867,7 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
             }
             this.prevScale = scale;
             this.svgG.attr("transform", "translate(" + x + ", " + y + ") scale(" + scale + ")");
+            this.updateGridTransform();
             this.svg.call(this.dragSvg().scaleExtent([0.25, 1.75]).scale(scale).translate([x, y])).on("dblclick.zoom", null);
             DotNet.invokeMethodAsync("BoGLWeb", "SetScale", scale);
         }
@@ -1262,14 +1980,33 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
                     this.updateGraph();
                     DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelection", parseInt(window.tabNum), ...this.listToIDObjects([el]), ...this.listToIDObjects(selection));
                 }
+                if (!this.startedSelectionDrag) {
+                    this.dragRawDx = 0;
+                    this.dragRawDy = 0;
+                    this.dragInitialPositions.clear();
+                    for (const sEl of this.selectedElements) {
+                        this.dragInitialPositions.set(sEl.id, [sEl.x, sEl.y]);
+                    }
+                }
                 this.startedSelectionDrag = true;
                 let dx = d3.event.dx;
                 let dy = d3.event.dy;
-                this.dragXOffset += dx;
-                this.dragYOffset += dy;
-                for (const el of this.selectedElements) {
-                    el.x += dx;
-                    el.y += dy;
+                this.dragRawDx += dx;
+                this.dragRawDy += dy;
+                let appliedDx = dx;
+                let appliedDy = dy;
+                if (BaseGraphDisplay.snapToGrid && this.dragInitialPositions.has(el.id)) {
+                    let orig = this.dragInitialPositions.get(el.id);
+                    let targetX = this.snapValue(orig[0] + this.dragRawDx);
+                    let targetY = this.snapValue(orig[1] + this.dragRawDy);
+                    appliedDx = targetX - el.x;
+                    appliedDy = targetY - el.y;
+                }
+                this.dragXOffset += appliedDx;
+                this.dragYOffset += appliedDy;
+                for (const sEl of this.selectedElements) {
+                    sEl.x += appliedDx;
+                    sEl.y += appliedDy;
                 }
                 this.updateGraph(true);
             }
@@ -1278,6 +2015,9 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
                     DotNet.invokeMethodAsync("BoGLWeb", "URMoveSelection", parseInt(window.tabNum), this.selectedElements.map(e => e.id), this.dragXOffset, this.dragYOffset);
                     this.dragXOffset = 0;
                     this.dragYOffset = 0;
+                    this.dragRawDx = 0;
+                    this.dragRawDy = 0;
+                    this.dragInitialPositions.clear();
                     this.startedSelectionDrag = false;
                     this.updateGraph();
                     this.updateMenus();
@@ -1296,6 +2036,8 @@ define("types/display/BaseGraphDisplay", ["require", "exports", "types/bonds/Gra
         }
     }
     exports.BaseGraphDisplay = BaseGraphDisplay;
+    BaseGraphDisplay.snapToGrid = false;
+    BaseGraphDisplay.GRID_SIZE = 24;
 });
 define("types/elements/BondGraphElement", ["require", "exports", "types/elements/GraphElement"], function (require, exports, GraphElement_3) {
     "use strict";
@@ -1629,13 +2371,18 @@ define("types/display/BondGraphDisplay", ["require", "exports", "types/display/B
     }
     exports.BondGraphDisplay = BondGraphDisplay;
 });
-define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "types/bonds/GraphBond", "types/bonds/GraphBondID", "types/display/BondGraphDisplay", "types/display/SystemDiagramDisplay", "types/elements/BondGraphElement", "types/elements/ElementNamespace", "types/elements/SystemDiagramElement", "types/graphs/BondGraph", "types/graphs/SystemDiagram"], function (require, exports, BondGraphBond_1, GraphBond_4, GraphBondID_1, BondGraphDisplay_1, SystemDiagramDisplay_2, BondGraphElement_1, ElementNamespace_2, SystemDiagramElement_2, BondGraph_1, SystemDiagram_1) {
+define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "types/bonds/GraphBond", "types/bonds/GraphBondID", "types/display/BaseGraphDisplay", "types/display/BondGraphDisplay", "types/display/SystemDiagramDisplay", "types/elements/BondGraphElement", "types/elements/ElementNamespace", "types/elements/SystemDiagramElement", "types/graphs/BondGraph", "types/graphs/SystemDiagram"], function (require, exports, BondGraphBond_1, GraphBond_4, GraphBondID_1, BaseGraphDisplay_3, BondGraphDisplay_1, SystemDiagramDisplay_2, BondGraphElement_1, ElementNamespace_2, SystemDiagramElement_2, BondGraph_1, SystemDiagram_1) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.backendManager = void 0;
     var backendManager;
     (function (backendManager) {
         let numsRan = 0;
+        let currentReferenceFrame = {
+            xPositiveRight: true,
+            yPositiveUp: true,
+            rotPositiveCCW: true
+        };
         class BackendManager {
             constructor() {
                 this.imageBuffer = 15;
@@ -1801,8 +2548,16 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                     if (e.y > maxY)
                         maxY = e.y;
                     let id = (_a = e.id) !== null && _a !== void 0 ? _a : i++;
-                    elements.set(id, bondGraph ? new BondGraphElement_1.BondGraphElement(i, e.ID, e.label, e.x, e.y)
-                        : new SystemDiagramElement_2.SystemDiagramElement(id, e.type, e.x, e.y, e.velocity, e.modifiers));
+                    let builtEl = bondGraph ? new BondGraphElement_1.BondGraphElement(i, e.ID, e.label, e.x, e.y)
+                        : new SystemDiagramElement_2.SystemDiagramElement(id, e.type, e.x, e.y, e.velocity, e.modifiers);
+                    if (!bondGraph && e && typeof e === "object") {
+                        for (const k of Object.keys(e)) {
+                            if (!(k in builtEl)) {
+                                builtEl[k] = e[k];
+                            }
+                        }
+                    }
+                    elements.set(id, builtEl);
                 }
                 if (bondGraph) {
                     return elements;
@@ -1837,8 +2592,29 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             parseAndDisplayBondGraph(id, jsonString, svg) {
                 let bg = JSON.parse(jsonString);
                 let elements = Array.from(this.centerElements(JSON.parse(bg.elements), true).values());
-                let bonds = JSON.parse(bg.bonds).map(b => {
-                    return new BondGraphBond_1.BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, !b.hasDirection && id != 0, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
+                const rawBonds = JSON.parse(bg.bonds);
+                const directedPairs = new Set();
+                if (id === 1) {
+                    for (const b of rawBonds) {
+                        if (b.hasDirection) {
+                            const lo = Math.min(b.sourceID, b.targetID);
+                            const hi = Math.max(b.sourceID, b.targetID);
+                            directedPairs.add(`${lo}:${hi}`);
+                        }
+                    }
+                }
+                const filteredRawBonds = (id === 1)
+                    ? rawBonds.filter(b => {
+                        if (b.hasDirection)
+                            return true;
+                        const lo = Math.min(b.sourceID, b.targetID);
+                        const hi = Math.max(b.sourceID, b.targetID);
+                        return !directedPairs.has(`${lo}:${hi}`);
+                    })
+                    : rawBonds;
+                let bonds = filteredRawBonds.map(b => {
+                    const showDir = (id === 1) ? Boolean(b.hasDirection) : (id === 2);
+                    return new BondGraphBond_1.BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, showDir, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
                 });
                 let bondGraph = new BondGraphDisplay_1.BondGraphDisplay(id, svg, new BondGraph_1.BondGraph(elements, bonds));
                 if (id == 0) {
@@ -1854,6 +2630,7 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 this.zoomCenterGraph(JSON.stringify(id + 2));
             }
             parseElementAndEdgeStrings(objects) {
+                var _a, _b;
                 let elements = [];
                 let bonds = [];
                 for (const object of objects) {
@@ -1862,7 +2639,7 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                         elements.push(new SystemDiagramElement_2.SystemDiagramElement(json.id, json.type, json.x, json.y, json.velocity, json.modifiers));
                     }
                     else {
-                        bonds.push(new GraphBond_4.GraphBond(json.source, json.target, json.velocity));
+                        bonds.push(new GraphBond_4.GraphBond(json.source, json.target, json.velocity, (_a = json.leverOffset) !== null && _a !== void 0 ? _a : null, (_b = json.leverArm) !== null && _b !== void 0 ? _b : ""));
                     }
                 }
                 return [elements, bonds];
@@ -1885,17 +2662,51 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             markerToString(marker) {
                 return marker.replaceAll('"', "&quot;").replaceAll("#", encodeURIComponent("#")).replace("_selected", "");
             }
-            svgToCanvas(oldSVG, svg, graph) {
+            extractScale(oldSVG) {
+                const tr = oldSVG.select("g").attr("transform") || "";
+                const m = tr.match(/scale\(\s*([-\d.eE]+)\s*\)/);
+                const parsed = m ? parseFloat(m[1]) : 1;
+                return isFinite(parsed) && parsed > 0 ? parsed : 1;
+            }
+            getUnscaledContentBBox(oldSVG) {
+                const gNode = oldSVG.select("g").node();
+                if (!gNode)
+                    return null;
+                const host = gNode.closest(".ant-tabs-tabpane");
+                const prevDisplay = host ? host.style.display : "";
+                if (host && getComputedStyle(host).display === "none") {
+                    host.style.display = "block";
+                }
+                const gridEl = oldSVG.select(".canvasGridBg").node();
+                const prevGridDisplay = gridEl ? gridEl.style.display : "";
+                if (gridEl)
+                    gridEl.style.display = "none";
+                const bbox = gNode.getBBox();
+                if (gridEl)
+                    gridEl.style.display = prevGridDisplay;
+                if (host)
+                    host.style.display = prevDisplay;
+                if (!bbox || bbox.width <= 0 || bbox.height <= 0 || !isFinite(bbox.width) || !isFinite(bbox.height)) {
+                    return null;
+                }
+                return { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height };
+            }
+            svgToCanvas(oldSVG, svg, graph, onReady) {
                 var _a, _b;
-                let scale = parseFloat(oldSVG.select("g").attr("transform").split(" ")[2].replace("scale(", "").replace(")", ""));
-                let bounds = oldSVG.select("g").node().getBoundingClientRect();
-                let w = bounds.width / scale + this.imageBuffer * 2;
-                let h = bounds.height / scale + this.imageBuffer * 2;
-                svg.setAttribute("viewbox", "0 0 " + w + " " + h);
+                if (!graph || !graph.elements || graph.elements.length === 0) {
+                    console.warn("Export skipped: canvas has no elements.");
+                    return;
+                }
+                const bbox = this.getUnscaledContentBBox(oldSVG);
+                let w = bbox ? (bbox.width + this.imageBuffer * 2) : 200;
+                let h = bbox ? (bbox.height + this.imageBuffer * 2) : 200;
+                svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+                svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+                svg.setAttribute("viewBox", "0 0 " + w + " " + h);
                 svg.setAttribute("width", w + "px");
                 svg.setAttribute("height", h + "px");
-                w *= 5;
-                h *= 5;
+                let pxW = Math.round(w * 5);
+                let pxH = Math.round(h * 5);
                 let markers = {};
                 if (this.getTabNum() > 1) {
                     svg.id = "currentSVG";
@@ -1915,23 +2726,36 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                     }
                     svg.id = "";
                 }
-                let img = new Image(w, h);
                 let serializer = new XMLSerializer();
                 let svgStr = serializer.serializeToString(svg);
                 d3.select("#currentSVG").remove();
                 for (const i in markers) {
                     svgStr = svgStr.replaceAll(i, markers[i]);
                 }
-                img.src = "data:image/svg+xml;utf8," + svgStr;
+                const cleanSvgStr = svgStr.replaceAll("%23", "#");
+                if (onReady) {
+                    onReady(cleanSvgStr, pxW, pxH);
+                }
+                const svgBlob = new Blob([cleanSvgStr], { type: "image/svg+xml;charset=utf-8" });
+                const svgObjectUrl = URL.createObjectURL(svgBlob);
+                let img = new Image(pxW, pxH);
                 var canvas = document.createElement("canvas");
-                document.body.appendChild(canvas);
-                canvas.width = w;
-                canvas.height = h;
-                img.onerror = () => alert("Error");
+                canvas.width = pxW;
+                canvas.height = pxH;
+                img.onerror = (err) => {
+                    URL.revokeObjectURL(svgObjectUrl);
+                    console.error("Image export SVG rasterization error", err);
+                };
                 img.onload = () => {
-                    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                    URL.revokeObjectURL(svgObjectUrl);
+                    const ctx = canvas.getContext("2d");
+                    if (ctx) {
+                        ctx.fillStyle = "#FFFFFF";
+                        ctx.fillRect(0, 0, pxW, pxH);
+                        ctx.drawImage(img, 0, 0, pxW, pxH);
+                    }
                     let filenames = ["systemDiagram.png", "unsimpBG.png", "simpBG.png", "causalBG.png"];
-                    canvas.toBlob(blob => {
+                    canvas.toBlob(pngBlob => {
                         let pickerOptions = {
                             suggestedName: filenames[this.getTabNum() - 1],
                             types: [
@@ -1955,10 +2779,11 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                                 }
                             ],
                         };
-                        this.saveAsBlob(blob, pickerOptions, new Blob([svgStr.replaceAll("%23", "#")]));
+                        this.saveAsBlob(pngBlob, pickerOptions, new Blob([cleanSvgStr], { type: "image/svg+xml;charset=utf-8" }), canvas);
                         graph.updateGraph();
-                    });
+                    }, "image/png");
                 };
+                img.src = svgObjectUrl;
             }
             applyInlineStyles(oldSVG, svg, graph) {
                 svg.append("style").text(`
@@ -1969,45 +2794,75 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             `);
                 svg.selectAll(".link")
                     .style("fill", "none")
-                    .style("stroke", "black")
+                    .style("stroke", this.getTabNum() === 1 ? "#333333" : "#000000")
                     .style("stroke-width", "4px");
-                svg.selectAll(".boglElem")
-                    .style("fill-opacity", "0");
+                svg.style("font-family", "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif");
                 svg.selectAll(".outline")
-                    .style("stroke", "black");
-                svg.selectAll("text")
-                    .style("fill", "black")
-                    .style("font-size", "30px")
-                    .style("font-family", "Arial")
+                    .style("fill", "#ffffff")
                     .style("fill-opacity", "1")
-                    .attr("dy", "0.25em");
+                    .style("stroke", "#000000")
+                    .style("stroke-width", "2px");
+                svg.selectAll(".leverDimLine")
+                    .style("fill", "none")
+                    .style("stroke-linecap", "round");
+                svg.selectAll(".leverDimArrow")
+                    .style("stroke", "none");
+                svg.selectAll(".leverDimHalo")
+                    .style("fill", "#ffffff")
+                    .style("fill-opacity", "0.96");
+                svg.selectAll(".leverDimLabel")
+                    .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                    .style("font-size", "12.5px")
+                    .style("font-weight", "400")
+                    .style("paint-order", "stroke")
+                    .style("stroke", "#ffffff")
+                    .style("stroke-width", "3px");
+                svg.selectAll(".leverWitnessLine")
+                    .style("stroke", "#94a3b8")
+                    .style("stroke-width", "1px")
+                    .style("stroke-dasharray", "2,2");
+                svg.selectAll(".leverInnerConnector")
+                    .style("stroke-width", "1.8px")
+                    .style("stroke-dasharray", "3,3");
                 svg.selectAll(".velocityArrow")
-                    .attr("style", "fill: black; font-size: 30px; font-family: Symbola !important; fill-opacity: 1;");
-                svg.selectAll(".velocity_5_edge")
-                    .attr("dx", "0em")
-                    .attr("dy", "0.5em");
-                svg.selectAll(".velocity_4_edge")
-                    .attr("dy", "0.5em");
-                svg.selectAll(".velocity_6_edge, .velocity_7_edge, .velocity_6_element, .velocity_5_element")
-                    .attr("dx", "-0.75em")
-                    .attr("dy", "0.5em");
-                svg.selectAll(".velocity_7_element, .velocity_8_element, .velocity_1_edge, .velocity_8_edge")
-                    .attr("dx", "-0.75em");
-                svg.selectAll(".velocity_1_element")
-                    .attr("dx", "-0.25em");
-                svg.selectAll(".dragline")
+                    .attr("style", "fill: black; font-size: 25px; font-family: Symbola !important; fill-opacity: 1;");
+                svg.selectAll(".topVelocity")
+                    .style("dominant-baseline", "middle")
+                    .style("text-anchor", "start");
+                svg.selectAll(".rightVelocity")
+                    .style("alignment-baseline", "central")
+                    .style("text-anchor", "start");
+                svg.selectAll(".bottomVelocity")
+                    .style("dominant-baseline", "central")
+                    .style("text-anchor", "end");
+                svg.selectAll(".leftVelocity")
+                    .style("dominant-baseline", "middle")
+                    .style("text-anchor", "end");
+                svg.selectAll(".rightVelocityMath")
+                    .style("alignment-baseline", "mathematical")
+                    .style("text-anchor", "start");
+                svg.selectAll(".bottomVelocityMath")
+                    .style("dominant-baseline", "mathematical")
+                    .style("text-anchor", "end");
+                svg.selectAll(".dragline, .canvasGridBg")
                     .style("display", "none");
                 svg.style("background-color", "white");
-                svg.select("circle")
+                svg.select("circle.dragDot")
                     .style("display", "none");
                 svg.selectAll(".bondGraphElementText, .bondGraphText")
+                    .style("fill", "#0f172a")
+                    .style("fill-opacity", "1")
                     .style("font-size", "13px")
                     .style("font-family", "'Segoe UI', Arial, sans-serif !important")
                     .style("font-weight", "600");
                 svg.selectAll(".bondGraphElementSubscript")
+                    .style("fill", "#0f172a")
+                    .style("fill-opacity", "1")
                     .style("font-size", "9.5px")
                     .style("baseline-shift", "sub");
                 svg.selectAll(".bondGraphVariableText")
+                    .style("fill", "#0f172a")
+                    .style("fill-opacity", "1")
                     .style("font-size", "11px")
                     .style("font-family", "'Segoe UI', Arial, sans-serif !important")
                     .style("font-weight", "500");
@@ -2018,22 +2873,13 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 if (graph.bonds.length == 0) {
                     oldSVG.select("#bondGroup").remove();
                 }
-                svg.selectAll("edgeHover").remove();
-                let bounds = oldSVG.select("g").node().getBoundingClientRect();
-                let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-                for (let e of graph.elements) {
-                    if (e.x < minX)
-                        minX = e.x;
-                    if (e.y < minY)
-                        minY = e.y;
-                    if (e.x > maxX)
-                        maxX = e.x;
-                    if (e.y > maxY)
-                        maxY = e.y;
+                svg.selectAll(".edgeHover").remove();
+                if (graph.elements.length > 0) {
+                    const bbox = this.getUnscaledContentBBox(oldSVG);
+                    if (bbox) {
+                        svg.select("g").attr("transform", "translate(" + (-bbox.x + this.imageBuffer) + ", " + (-bbox.y + this.imageBuffer) + ") scale(1)");
+                    }
                 }
-                let scale = parseFloat(oldSVG.select("g").attr("transform").split(" ")[2].replace("scale(", "").replace(")", ""));
-                svg.select("g").attr("transform", "translate(" + ((bounds.width / scale) / 2 + (maxX - minX) / 2 - maxX + this.imageBuffer) + ", "
-                    + ((bounds.height / scale) / 2 + (maxY - minY) / 2 - maxY + this.imageBuffer) + ") scale(1)");
             }
             getTabNum() {
                 return parseInt(window.tabNum);
@@ -2061,38 +2907,67 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             getSystemDiagramDisplay() {
                 return this.getGraphByIndex("1");
             }
-            convertImages(query) {
+            convertImages(root) {
+                var _a, _b;
                 return __awaiter(this, void 0, void 0, function* () {
-                    const images = document.querySelectorAll(query);
+                    const images = typeof root === "string"
+                        ? document.querySelectorAll(root)
+                        : root.querySelectorAll("image.hoverImg");
                     for (let i = 0; i < images.length; i++) {
                         let image = images.item(i);
-                        yield fetch(image.href.baseVal)
-                            .then(res => res.text())
-                            .then(data => {
+                        const href = image.getAttribute("href") || image.getAttribute("xlink:href") || ((_a = image.href) === null || _a === void 0 ? void 0 : _a.baseVal);
+                        if (!href)
+                            continue;
+                        try {
+                            const data = yield fetch(href).then(res => res.text());
                             const parser = new DOMParser();
-                            const svg = parser.parseFromString(data, 'image/svg+xml').querySelector('svg');
+                            const parsedSvg = parser.parseFromString(data, 'image/svg+xml').querySelector('svg');
+                            if (!parsedSvg)
+                                continue;
                             if (image.id)
-                                svg.id = image.id;
-                            if (image.className)
-                                svg.classList = image.classList;
-                            svg.setAttribute("height", "50px");
-                            svg.setAttribute("width", "50px");
-                            svg.setAttribute("x", "-25px");
-                            svg.setAttribute("y", "-25px");
-                            image.parentNode.replaceChild(svg, image);
-                        })
-                            .catch(error => console.error(error));
+                                parsedSvg.id = image.id;
+                            const cls = image.getAttribute("class");
+                            if (cls)
+                                parsedSvg.setAttribute("class", cls);
+                            parsedSvg.setAttribute("data-inline-icon", "true");
+                            parsedSvg.setAttribute("height", image.getAttribute("height") || "50px");
+                            parsedSvg.setAttribute("width", image.getAttribute("width") || "50px");
+                            parsedSvg.setAttribute("x", image.getAttribute("x") || "-25px");
+                            parsedSvg.setAttribute("y", image.getAttribute("y") || "-25px");
+                            (_b = image.parentNode) === null || _b === void 0 ? void 0 : _b.replaceChild(parsedSvg, image);
+                        }
+                        catch (error) {
+                            console.error("Failed to inline element SVG:", href, error);
+                        }
                     }
                 });
             }
-            saveAsBlob(blob, pickerOptions, svgBlob) {
+            saveAsBlob(blob, pickerOptions, svgBlob, canvas) {
+                var _a;
                 return __awaiter(this, void 0, void 0, function* () {
                     if (window.showSaveFilePicker) {
-                        const fileHandle = yield window.showSaveFilePicker(pickerOptions);
-                        window.filePath = fileHandle;
-                        const writableFileStream = yield fileHandle.createWritable();
-                        yield writableFileStream.write(fileHandle.name.includes(".svg") || fileHandle.name.includes(".svgz") ? svgBlob : blob);
-                        yield writableFileStream.close();
+                        try {
+                            const fileHandle = yield window.showSaveFilePicker(pickerOptions);
+                            if ((_a = pickerOptions === null || pickerOptions === void 0 ? void 0 : pickerOptions.suggestedName) === null || _a === void 0 ? void 0 : _a.endsWith(".bogl")) {
+                                window.filePath = fileHandle;
+                            }
+                            const lowerName = (fileHandle.name || "").toLowerCase();
+                            let outBlob = blob;
+                            if ((lowerName.endsWith(".svg") || lowerName.endsWith(".svgz")) && svgBlob) {
+                                outBlob = svgBlob;
+                            }
+                            else if ((lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) && canvas) {
+                                outBlob = yield new Promise(resolve => canvas.toBlob(b => resolve(b !== null && b !== void 0 ? b : blob), "image/jpeg", 0.95));
+                            }
+                            const writableFileStream = yield fileHandle.createWritable();
+                            yield writableFileStream.write(outBlob);
+                            yield writableFileStream.close();
+                        }
+                        catch (err) {
+                            if ((err === null || err === void 0 ? void 0 : err.name) === "AbortError")
+                                return;
+                            this.saveFileNoPicker(pickerOptions.suggestedName, blob);
+                        }
                     }
                     else {
                         this.saveFileNoPicker(pickerOptions.suggestedName, blob);
@@ -2109,15 +2984,24 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 this.parseAndDisplayBondGraph(2, jsonStrings[index], window.causalBGSVG);
             }
             loadSystemDiagram(jsonString) {
-                var _a;
+                var _a, _b, _c, _d, _e, _f, _g;
                 let edges = [];
                 let parsedJson = JSON.parse(jsonString);
                 let elements = this.centerElements(parsedJson.elements, false);
-                for (let edge of parsedJson.edges) {
-                    let bond = new GraphBond_4.GraphBond(elements.get(edge.source), elements.get(edge.target));
-                    bond.velocity = (_a = edge.velocity) !== null && _a !== void 0 ? _a : 0;
+                for (let edge of ((_a = parsedJson.edges) !== null && _a !== void 0 ? _a : [])) {
+                    let off = (edge.leverOffset !== undefined && edge.leverOffset !== null) ? edge.leverOffset : null;
+                    let bond = new GraphBond_4.GraphBond(elements.get(edge.source), elements.get(edge.target), (_b = edge.velocity) !== null && _b !== void 0 ? _b : 0, off, (_c = edge.leverArm) !== null && _c !== void 0 ? _c : "");
+                    if (edge && typeof edge === "object") {
+                        for (const k of Object.keys(edge)) {
+                            if (k !== "source" && k !== "target" && k !== "velocity" && k !== "leverOffset" && k !== "leverArm" && !(k in bond)) {
+                                bond[k] = edge[k];
+                            }
+                        }
+                    }
                     edges.push(bond);
                 }
+                window.filePath = null;
+                this.clearBondGraphs();
                 window.systemDiagram = new SystemDiagramDisplay_2.SystemDiagramDisplay(window.systemDiagramSVG, new SystemDiagram_1.SystemDiagram([], []));
                 DotNet.invokeMethodAsync("BoGLWeb", "URAddSelection", Array.from(elements.values()).map(e => JSON.stringify(e)).concat(edges.map(e => JSON.stringify(e))), ...window.systemDiagram.listToIDObjects([].concat(window.systemDiagram.selectedElements).concat(window.systemDiagram.selectedBonds)), false);
                 let systemDiagram = new SystemDiagramDisplay_2.SystemDiagramDisplay(window.systemDiagramSVG, new SystemDiagram_1.SystemDiagram(Array.from(elements.values()), edges));
@@ -2128,11 +3012,47 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 let bounds = systemDiagram.svg.select("g").node().getBoundingClientRect();
                 systemDiagram.initWidth = bounds.width;
                 systemDiagram.initHeight = bounds.height;
+                let loadedFrame = (_d = parsedJson.frame) !== null && _d !== void 0 ? _d : { xPositiveRight: true, yPositiveUp: true, rotPositiveCCW: true };
+                currentReferenceFrame = {
+                    xPositiveRight: ((_e = loadedFrame.xPositiveRight) !== null && _e !== void 0 ? _e : loadedFrame.XPositiveRight) !== false,
+                    yPositiveUp: ((_f = loadedFrame.yPositiveUp) !== null && _f !== void 0 ? _f : loadedFrame.YPositiveUp) !== false,
+                    rotPositiveCCW: ((_g = loadedFrame.rotPositiveCCW) !== null && _g !== void 0 ? _g : loadedFrame.RotPositiveCCW) !== false
+                };
+                DotNet.invokeMethodAsync("BoGLWeb", "SetReferenceFrameFromJS", currentReferenceFrame.xPositiveRight, currentReferenceFrame.yPositiveUp, currentReferenceFrame.rotPositiveCCW);
+            }
+            updateSelectedLeverBond(offsetPx, armText) {
+                let sysDiag = window.systemDiagram;
+                if (!sysDiag || sysDiag.selectedBonds.length !== 1)
+                    return;
+                sysDiag.applyLeverPortUpdate(sysDiag.selectedBonds[0], offsetPx, armText);
+            }
+            selectLeverBond(sourceId, targetId) {
+                let sysDiag = window.systemDiagram;
+                if (!sysDiag)
+                    return;
+                let bond = sysDiag.bonds.find(b => b.source.id === sourceId && b.target.id === targetId);
+                if (!bond)
+                    return;
+                sysDiag.setSelection([], [bond]);
+                sysDiag.updateGraph();
+                sysDiag.updateMenus();
+            }
+            setReferenceFrame(xPositiveRight, yPositiveUp, rotPositiveCCW) {
+                currentReferenceFrame = { xPositiveRight, yPositiveUp, rotPositiveCCW };
+            }
+            setSnapToGrid(enabled) {
+                BaseGraphDisplay_3.BaseGraphDisplay.snapToGrid = enabled;
+                for (const graph of [window.systemDiagram, window.unsimpBG, window.simpBG, window.causalBG]) {
+                    if (graph) {
+                        graph.updateGridTransform();
+                    }
+                }
             }
             getSystemDiagram() {
                 return JSON.stringify({
                     elements: window.systemDiagram.elements,
-                    bonds: window.systemDiagram.bonds
+                    bonds: window.systemDiagram.bonds,
+                    frame: currentReferenceFrame
                 });
             }
             zoomCenterGraph(index) {
@@ -2187,41 +3107,80 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                             },
                         ],
                     };
-                    if (window.filePath == null) {
-                        if (window.showSaveFilePicker) {
+                    if (window.filePath != null && window.filePath.createWritable) {
+                        const writableFileStream = yield window.filePath.createWritable();
+                        yield writableFileStream.write(blob);
+                        yield writableFileStream.close();
+                    }
+                    else if (window.showSaveFilePicker) {
+                        try {
                             window.filePath = yield window.showSaveFilePicker(pickerOptions);
                             const writableFileStream = yield window.filePath.createWritable();
                             yield writableFileStream.write(blob);
                             yield writableFileStream.close();
                         }
-                        else {
-                            this.saveFileNoPicker("systemDiagram.bogl", blob);
+                        catch (err) {
+                            if ((err === null || err === void 0 ? void 0 : err.name) === "AbortError")
+                                return;
+                            this.saveFileNoPicker(pickerOptions.suggestedName, blob);
                         }
                     }
+                    else {
+                        this.saveFileNoPicker(fileName || "systemDiagram.bogl", blob);
+                    }
+                });
+            }
+            buildExportSvgString(tabIndex) {
+                return __awaiter(this, void 0, void 0, function* () {
+                    const idx = tabIndex !== null && tabIndex !== void 0 ? tabIndex : window.tabNum;
+                    const prevTab = window.tabNum;
+                    window.tabNum = idx;
+                    let graph = this.getGraphByIndex(idx);
+                    if (!graph || !graph.elements || graph.elements.length === 0) {
+                        window.tabNum = prevTab;
+                        return "";
+                    }
+                    let svg = graph.svg;
+                    let copy = svg.node().cloneNode(true);
+                    if (idx == "1") {
+                        yield this.convertImages(copy);
+                    }
+                    this.applyInlineStyles(svg, d3.select(copy), graph);
+                    let exported = "";
+                    yield new Promise(resolve => {
+                        this.svgToCanvas(svg, copy, graph, (svgStr) => {
+                            exported = svgStr;
+                            resolve();
+                        });
+                    });
+                    window.tabNum = prevTab;
+                    return exported;
                 });
             }
             exportAsImage() {
                 return __awaiter(this, void 0, void 0, function* () {
                     let graph = this.getGraphByIndex(window.tabNum);
-                    let svg = graph.svg;
-                    if (this.getTabNum() == 1) {
-                        yield this.convertImages("image.hoverImg");
+                    if (!graph || !graph.elements || graph.elements.length === 0) {
+                        return;
                     }
+                    let svg = graph.svg;
                     let copy = svg.node().cloneNode(true);
+                    if (this.getTabNum() == 1) {
+                        yield this.convertImages(copy);
+                    }
                     this.applyInlineStyles(svg, d3.select(copy), graph);
                     this.svgToCanvas(svg, copy, graph);
                 });
             }
             generateURL() {
                 return JSON.stringify({
-                    elements: window.systemDiagram.elements.map(e => {
-                        e.x = Math.round(e.x * 10) / 10;
-                        e.y = Math.round(e.y * 10) / 10;
-                        return e;
-                    }),
-                    bonds: window.systemDiagram.bonds
+                    elements: window.systemDiagram.elements.map(e => (Object.assign(Object.assign({}, e), { x: Math.round(e.x * 10) / 10, y: Math.round(e.y * 10) / 10 }))),
+                    bonds: window.systemDiagram.bonds,
+                    frame: currentReferenceFrame
                 }, function (key, val) {
-                    return val.toFixed ? Number(val.toFixed(3)) : val;
+                    return (val !== null && val !== undefined && typeof val === "number" && val.toFixed)
+                        ? Number(val.toFixed(3))
+                        : val;
                 });
             }
             runTutorial() {
@@ -2419,13 +3378,38 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
             delete(needsConfirmation = true) {
                 this.getSystemDiagramDisplay().deleteSelection(needsConfirmation);
             }
+            hasExistingWork() {
+                var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q;
+                const hasElements = ((_c = (_b = (_a = window.systemDiagram) === null || _a === void 0 ? void 0 : _a.elements) === null || _b === void 0 ? void 0 : _b.length) !== null && _c !== void 0 ? _c : 0) > 0;
+                const hasBonds = ((_f = (_e = (_d = window.systemDiagram) === null || _d === void 0 ? void 0 : _d.bonds) === null || _e === void 0 ? void 0 : _e.length) !== null && _f !== void 0 ? _f : 0) > 0;
+                const hasBondGraphs = ((_j = (_h = (_g = window.unsimpBG) === null || _g === void 0 ? void 0 : _g.elements) === null || _h === void 0 ? void 0 : _h.length) !== null && _j !== void 0 ? _j : 0) > 0 ||
+                    ((_m = (_l = (_k = window.simpBG) === null || _k === void 0 ? void 0 : _k.elements) === null || _l === void 0 ? void 0 : _l.length) !== null && _m !== void 0 ? _m : 0) > 0 ||
+                    ((_q = (_p = (_o = window.causalBG) === null || _o === void 0 ? void 0 : _o.elements) === null || _p === void 0 ? void 0 : _p.length) !== null && _q !== void 0 ? _q : 0) > 0;
+                return hasElements || hasBonds || hasBondGraphs;
+            }
+            clearBondGraphs() {
+                var _a, _b, _c;
+                (_a = window.unsimpBGSVG) === null || _a === void 0 ? void 0 : _a.selectAll("*").remove();
+                (_b = window.simpBGSVG) === null || _b === void 0 ? void 0 : _b.selectAll("*").remove();
+                (_c = window.causalBGSVG) === null || _c === void 0 ? void 0 : _c.selectAll("*").remove();
+                window.unsimpBG = null;
+                window.simpBG = null;
+                window.causalBG = null;
+                window.tabNum = "1";
+            }
             clear() {
-                this.getSystemDiagramDisplay().selectAll();
-                this.getSystemDiagramDisplay().deleteSelection(false);
+                window.filePath = null;
+                const sysDiag = this.getSystemDiagramDisplay();
+                if (sysDiag && (sysDiag.elements.length > 0 || sysDiag.bonds.length > 0)) {
+                    sysDiag.selectAll();
+                    sysDiag.deleteSelection(false);
+                }
+                this.clearBondGraphs();
             }
             setModifierNoUR(el, i, value) {
+                var _a;
                 if (value) {
-                    if (ElementNamespace_2.ElementNamespace.elementTypes[el.type].allowedModifiers.includes(i) && !el.modifiers.includes(i)) {
+                    if (((_a = ElementNamespace_2.ElementNamespace.getElementType(el.type)) === null || _a === void 0 ? void 0 : _a.allowedModifiers.includes(i)) && !el.modifiers.includes(i)) {
                         el.modifiers.push(i);
                     }
                 }
@@ -2445,14 +3429,20 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                 window.systemDiagram.updateModifierMenu();
             }
             setVelocity(velocity) {
-                let prevVelVals = window.systemDiagram.getSelection().map(e => e.velocity);
-                for (const e of window.systemDiagram.getSelection()) {
-                    if (e instanceof GraphBond_4.GraphBond || ElementNamespace_2.ElementNamespace.elementTypes[e.type].velocityAllowed) {
+                return __awaiter(this, void 0, void 0, function* () {
+                    const changeable = window.systemDiagram.selectedElements.filter(e => { var _a; return (_a = ElementNamespace_2.ElementNamespace.getElementType(e.type)) === null || _a === void 0 ? void 0 : _a.velocityAllowed; });
+                    if (changeable.length === 0) {
+                        window.systemDiagram.updateVelocityMenu();
+                        return;
+                    }
+                    const prevVelVals = changeable.map(e => e.velocity);
+                    for (const e of changeable) {
                         e.velocity = velocity;
                     }
-                }
-                window.systemDiagram.updateGraph();
-                DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(window.systemDiagram.getSelection()), velocity, prevVelVals);
+                    window.systemDiagram.updateGraph();
+                    window.systemDiagram.updateVelocityMenu();
+                    yield DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(changeable), velocity, prevVelVals);
+                });
             }
             setZoom(i) {
                 let graph = this.getGraphByIndex(window.tabNum);
@@ -2489,9 +3479,7 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                     let html = katex.renderToString(eqStrings[i], {
                         throwOnError: false
                     });
-                    const parser = new DOMParser();
-                    parent.innerHTML = "";
-                    parent.appendChild(parser.parseFromString(html, "application/xml").children[0].children[0]);
+                    parent.innerHTML = html;
                 }
             }
             textToClipboard(text) {
@@ -2509,8 +3497,11 @@ define("backendManager", ["require", "exports", "types/bonds/BondGraphBond", "ty
                         this.hideMenu("helpMenu");
                         this.hideMenu("exampleMenu");
                         this.hideMenu("mechTransMenu");
+                        this.hideMenu("velDirMenu");
                         this.hideMenu("mechRotMenu");
+                        this.hideMenu("leverMenu");
                         this.hideMenu("elecMenu");
+                        this.hideMenu("hydraulicsMenu");
                 }
             }
         }
@@ -2547,18 +3538,36 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
         2: "helpMenu",
         3: "exampleMenu",
         4: "mechTransMenu",
-        5: "mechRotMenu",
-        6: "elecMenu"
+        5: "velDirMenu",
+        6: "mechRotMenu",
+        7: "leverMenu",
+        8: "elecMenu",
+        9: "hydraulicsMenu"
     };
     var submenuMap = {
         2: [new SubmenuID_1.SubmenuID(3, 3)],
-        3: [new SubmenuID_1.SubmenuID(1, 4), new SubmenuID_1.SubmenuID(2, 5), new SubmenuID_1.SubmenuID(3, 6)]
+        3: [
+            new SubmenuID_1.SubmenuID(1, 4),
+            new SubmenuID_1.SubmenuID(2, 5),
+            new SubmenuID_1.SubmenuID(3, 6),
+            new SubmenuID_1.SubmenuID(4, 7),
+            new SubmenuID_1.SubmenuID(5, 8),
+            new SubmenuID_1.SubmenuID(6, 9)
+        ]
     };
     function loadSystemDiagram(text) {
         return __awaiter(this, void 0, void 0, function* () {
             let systemDiagramText = yield DotNet.invokeMethodAsync("BoGLWeb", "openSystemDiagram", text);
             if (systemDiagramText != null) {
-                getBackendManager().loadSystemDiagram(systemDiagramText);
+                const mgr = getBackendManager();
+                if (mgr.hasExistingWork()) {
+                    yield DotNet.invokeMethodAsync("BoGLWeb", "RequestClearBeforeLoadJson", systemDiagramText);
+                }
+                else {
+                    mgr.clearBondGraphs();
+                    yield DotNet.invokeMethodAsync("BoGLWeb", "ResetBondGraphStateFromJS");
+                    mgr.loadSystemDiagram(systemDiagramText);
+                }
             }
         });
     }
@@ -2595,18 +3604,22 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
                     hasAssignedInputClick = true;
                     let input = document.getElementById("fileUpload");
                     input.onchange = () => __awaiter(this, void 0, void 0, function* () {
-                        let files = Array.from(input.files);
-                        if (files[0].text) {
-                            let text = yield files[0].text();
-                            loadSystemDiagram(text);
+                        if (!input.files || input.files.length === 0)
+                            return;
+                        const file = input.files[0];
+                        if (file.text) {
+                            let text = yield file.text();
+                            yield loadSystemDiagram(text);
                         }
                         else {
                             const reader = new FileReader();
-                            reader.onload = event => {
-                                loadSystemDiagram(event.target.result);
-                            };
-                            reader.readAsText(files[0]);
+                            reader.onload = (event) => __awaiter(this, void 0, void 0, function* () {
+                                yield loadSystemDiagram(event.target.result);
+                            });
+                            reader.readAsText(file);
                         }
+                        input.value = "";
+                        window.filePath = null;
                     });
                 }
                 let el = document.getElementById(menuIdMap[k]);
@@ -2639,10 +3652,10 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
         });
     }
     function clickSubmenus(menuId) {
-        var _a, _b;
+        var _a, _b, _c;
         const cond = (_b = (_a = document.getElementById(menuIdMap[menuId])) === null || _a === void 0 ? void 0 : _a.parentElement) === null || _b === void 0 ? void 0 : _b.parentElement;
         if (cond) {
-            for (let submenu of submenuMap[menuId]) {
+            for (let submenu of ((_c = submenuMap[menuId]) !== null && _c !== void 0 ? _c : [])) {
                 let submenuEl = document.getElementById(menuIdMap[menuId]).parentElement.children[submenu.index];
                 submenuEl.click();
                 clickSubmenus(submenu.id);
@@ -2651,7 +3664,7 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
         else if (submenuMap.hasOwnProperty(menuId)) {
             setTimeout(() => clickSubmenus(menuId), 20);
         }
-        if (menuId == 6) {
+        if (menuId == 9) {
             menuClickingDone = true;
         }
     }
@@ -2719,6 +3732,11 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
             document.addEventListener("mouseup", function () {
                 document.body.style.cursor = "auto";
                 window.systemDiagram.draggingElement = null;
+                if (window.systemDiagram.draggingLeverBond) {
+                    window.systemDiagram.draggingLeverBond = null;
+                    window.systemDiagram.justClickedEdge = false;
+                    window.systemDiagram.updateMenus();
+                }
             });
             populateElementMenu();
             window.unsimpBGSVG = d3.select("#unsimpBG").append("svg");
@@ -2727,7 +3745,18 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
             window.simpBGSVG.classed("graphSVG", true);
             window.causalBGSVG = d3.select("#causalBG").append("svg");
             window.causalBGSVG.classed("graphSVG", true);
+            function isEditableElement(el) {
+                if (!(el instanceof HTMLElement)) {
+                    return false;
+                }
+                const tag = el.tagName;
+                return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+            }
             d3.select(window).on("keydown", function () {
+                var _a, _b;
+                if (isEditableElement(document.activeElement) || isEditableElement((_b = (_a = d3.event) === null || _a === void 0 ? void 0 : _a.target) !== null && _b !== void 0 ? _b : null)) {
+                    return;
+                }
                 let graph = backendManager_2.backendManager.getBackendManager().getGraphByIndex(window.tabNum);
                 graph.svgKeyDown.call(graph);
             })
@@ -2774,9 +3803,19 @@ define("main", ["require", "exports", "types/elements/ElementNamespace", "types/
             [].forEach.call(resizers, function (resizer) {
                 resizer.addEventListener('mousedown', mouseDownHandler);
             });
-            let examples = ["basic-two-mass-system", "basic-two-mass-system1", "basic-two-mass-system2", "masses_on_a_spring", "moving_masses", "spring_&_damper", "rack_pinion", "motor-gear-pair", "lrc_circuit"];
+            let examples = [
+                "basic-two-mass-system", "basic-two-mass-system1", "basic-two-mass-system2",
+                "masses_on_a_spring", "moving_masses", "spring_&_damper",
+                "se_opposing_force_mass", "sf_opposing_velocity_spring", "gravity_upward_mass_se",
+                "moving_masses_opposing", "quarter_car_opposing_road", "half_car_opposing_road",
+                "rack_pinion", "motor-gear-pair",
+                "lever_seesaw_opposite_arms", "lever_numeric_advantage", "lever_three_arms_inertia",
+                "lrc_circuit",
+                "hyd_pump_relief_motor", "hyd_pipe_tank_system", "hyd_piston_cylinder_mass",
+                "hyd_motor_pos_disp_pump", "hyd_jack_lift"
+            ];
             for (let i in examples) {
-                fetch("https://boglweb.github.io/rules-and-examples/examples/" + examples[i] + ".bogl");
+                fetch("examples/" + examples[i] + ".bogl");
             }
             document.querySelectorAll('.ant-checkbox-wrapper').forEach(e => e.addEventListener("mouseenter", () => e.children[0].children[0].focus()));
             if (innerHeight < 635) {

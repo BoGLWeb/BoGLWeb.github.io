@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Fluid Storage Tank / Accumulator (C element, 0-junction) -->
+  <!-- Open-top tank walls connected to horizontal pipe tee -->
+  <path d="M 46 34 L 46 118 L 84 118 L 84 146 L 20 146" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 154 34 L 154 118 L 116 118 L 116 146 L 180 146" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="20" y1="168" x2="180" y2="168" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <!-- Fluid surface wave lines inside tank -->
+  <path d="M 60 66 Q 73 56, 86 66 T 112 66 T 138 66" fill="none" stroke="#000000" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M 62 88 Q 74 78, 86 88 T 112 88 T 136 88" fill="none" stroke="#000000" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M 68 106 Q 79 98, 90 106 T 112 106 T 132 106" fill="none" stroke="#000000" stroke-width="5" stroke-linecap="round"/>
+</svg>

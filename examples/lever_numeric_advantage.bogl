@@ -1,0 +1,55 @@
+[Header]
+panX 0
+panY 0
+zoom 1
+
+[Elements]
+{
+	name System_MR_Lever
+	x 220
+	y 150
+	modifiers {
+		INERTIA
+	}
+}
+{
+	name System_MT_Ground
+	x 220
+	y 275
+	modifiers {
+	}
+}
+{
+	name System_MT_Spring
+	x 275
+	y 275
+	modifiers {
+	}
+}
+{
+	name System_MT_Force_Input
+	x 345
+	y 275
+	modifiers {
+	}
+}
+
+[Arcs]
+{
+	element1 1
+	element2 0
+	leverArm 0
+	leverOffset 0
+}
+{
+	element1 2
+	element2 0
+	leverArm 1
+	leverOffset 32
+}
+{
+	element1 3
+	element2 0
+	leverArm 2
+	leverOffset 64
+}
