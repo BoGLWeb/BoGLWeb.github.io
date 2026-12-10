@@ -1,4 +1,4 @@
-﻿import { SystemDiagramDisplay } from "../display/SystemDiagramDisplay";
+import { SystemDiagramDisplay } from "../display/SystemDiagramDisplay";
 import { Category } from "./Category";
 import { ElementType } from "./ElementType";
 import { Modifier } from "./Modifier";
@@ -47,8 +47,7 @@ export namespace ElementNamespace {
         new ElementType(14, "Shaft", 2, "shaft", [2, 4], true, 2),
         new ElementType(15, "Gear", 2, "gear", [3, 1, 6], true),
         new MultiElementType(16, "Gear Pair", 2, "gear_pair", [], false, [16, 16], [[0, 1]], [[0,0], [100, 0]]),
-        new ElementType(17, "Rack", 2, "rack", [3, 1, 6, 0], true),
-        new MultiElementType(18, "Rack Pinion", 2, "rack_pinion", [], false, [16, 18], [[0,1]], [[0,0],[0,100]]),
+        new ElementType(17, "Rack", 2, "rack", [3, 0, 6, 0], true),
         new ElementType(19, "Inductor", 3, "inductor", [], false, 2),
         new ElementType(20, "Capacitor", 3, "capacitor", [], false, 2),
         new ElementType(21, "Resistor", 3, "resistor", [], false, 2),
@@ -60,14 +59,37 @@ export namespace ElementNamespace {
         new ElementType(27, "PM Motor", 4, "pm_motor", [], false),
         new ElementType(28, "VC Transducer", 4, "vc_transducer", [], false),
         new ElementType(29, "Grounded Pulley", 2, "pulley_grounded", [3, 1], true),
-        new ElementType(30, "Hydraulic Pump", 5, "hydraulic_pump", [], true)
+        new ElementType(30, "Hydraulic Pump", 5, "hydraulic_pump", [], false),
+        new ElementType(31, "Fluid Storage Tank", 5, "fluid_storage_tank", [], false),
+        new ElementType(32, "Pipe Restriction", 5, "pipe_restriction", [], false),
+        new ElementType(33, "Fluid Inertia", 5, "fluid_inertia", [], false),
+        new ElementType(34, "Pressure Source", 5, "pressure_source", [], false),
+        new ElementType(35, "Flow Source", 5, "flow_source", [], false),
+        new ElementType(36, "Pressure Junction", 5, "pressure_junction", [], false),
+        new ElementType(37, "Atmospheric Reservoir", 5, "hydraulic_reservoir", [], false),
+        new ElementType(38, "Positive Disp. Pump", 5, "positive_disp_pump", [], false),
+        new ElementType(39, "Centrifugal Pump", 5, "centrifugal_pump", [], false),
+        new ElementType(40, "Piston-Cylinder", 5, "piston_cylinder", [], false),
+        new ElementType(41, "Hydraulic Jack", 5, "hydraulic_jack", [], false)
     ];
 
-    // compatibility groups with element IDs showing which elements can connect to each other
-    export const mtCompatibilityGroup = new Set([0, 1, 2, 3, 4, 5, 6, 17, 12, 13]);
-    export const mrCompatibilityGroup = new Set([8, 9, 7, 12, 14, 13, 10, 12, 11, 15, 17, 27]);
+    // Map from element type ID to ElementType so sparse IDs (e.g. after retiring ID 18) resolve accurately.
+    const elementTypesById: Map<number, ElementType> = new Map(
+        elementTypes.map(t => [t.id, t])
+    );
+
+    // Looks up an element type by its numeric ID (not array index).
+    export function getElementType(id: number): ElementType | undefined {
+        return elementTypesById.get(id);
+    }
+
+    // Domain compatibility sets determining which physical element IDs can be connected by wires.
+    // Actuators (PM Motor 27, Piston-Cylinder 40) and pumps (30, 38, 39) bridge multiple domains.
+    export const mtCompatibilityGroup = new Set([0, 1, 2, 3, 4, 5, 6, 17, 12, 13, 29, 40]);
+    export const mrCompatibilityGroup = new Set([8, 9, 7, 12, 14, 13, 10, 11, 15, 17, 27, 29, 30, 38, 39]);
     export const eCompatibilityGroup = new Set([20, 21, 24, 23, 22, 19, 26, 25, 27]);
     export const oCompatibilityGroup = new Set([28, 27]);
+    export const hCompatibilityGroup = new Set([30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]);
 
     // checks whether two system diagram elements can be connected
     export function isCompatible(e1: SystemDiagramElement, e2: SystemDiagramElement, graph: SystemDiagramDisplay) {
@@ -76,11 +98,12 @@ export namespace ElementNamespace {
         let mrCompatible = mrCompatibilityGroup.has(e1.type) && mrCompatibilityGroup.has(e2.type);
         let eCompatible = eCompatibilityGroup.has(e1.type) && eCompatibilityGroup.has(e2.type);
         let oCompatible = oCompatibilityGroup.has(e1.type) && oCompatibilityGroup.has(e2.type);
-        let maxSourceBonds = ElementNamespace.elementTypes[e1.type].maxConnections;
-        let maxTargetBonds = ElementNamespace.elementTypes[e2.type].maxConnections;
+        let hCompatible = hCompatibilityGroup.has(e1.type) && hCompatibilityGroup.has(e2.type);
+        let maxSourceBonds = getElementType(e1.type)?.maxConnections ?? 0;
+        let maxTargetBonds = getElementType(e2.type)?.maxConnections ?? 0;
         let numTargetBonds = graph.bonds.filter(b => b.target.id == e2.id || b.source.id == e2.id).length;
         let numSourceBonds = graph.bonds.filter(b => b.target.id == e1.id || b.source.id == e1.id).length;
         let edgesLikeThisCount = graph.bonds.filter(b => (b.target.id == e1.id && b.source.id == e2.id) || (b.target.id == e2.id && b.source.id == e1.id)).length;
-        return (mtCompatible || mrCompatible || eCompatible || oCompatible) && (numSourceBonds < maxSourceBonds) && (numTargetBonds < maxTargetBonds) && (edgesLikeThisCount === 0);
+        return (mtCompatible || mrCompatible || eCompatible || oCompatible || hCompatible) && (numSourceBonds < maxSourceBonds) && (numTargetBonds < maxTargetBonds) && (edgesLikeThisCount === 0);
     }
 }

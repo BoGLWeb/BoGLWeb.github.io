@@ -1,7 +1,9 @@
-﻿using BoGLWeb.BaseClasses;
+using BoGLWeb.BaseClasses;
 using BoGLWeb.EditorHelper;
 using Newtonsoft.Json;
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -13,6 +15,56 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 
 namespace BoGLWeb {
+    /// <summary>
+    /// Sign-convention coordinate frame used to interpret user velocity arrows on a System Diagram.
+    /// Defaults to standard right-handed axes (+x right, +y up, +theta CCW).
+    /// </summary>
+    public sealed record VelocityFrame(
+        bool XPositiveRight = true,
+        bool YPositiveUp = true,
+        bool RotPositiveCCW = true) {
+        public static VelocityFrame Default { get; } = new();
+
+        /// <summary>
+        /// Returns true for rotational mechanical elements (flywheel, torque/rotational velocity input, gear, shaft, belt, pulley, rotational spring/damper).
+        /// </summary>
+        public static bool IsRotationalElementType(int elementType) => elementType is (>= 7 and <= 16) or 18 or 29;
+
+        /// <summary>
+        /// Returns the physical axis ("x", "y", or "rot") represented by UI velocity glyph id (1..8), or "" if unset.
+        /// </summary>
+        public static string GetVelocityAxis(int velocityId, bool isRotational) {
+            if (velocityId is < 1 or > 8) {
+                return string.Empty;
+            }
+            if (isRotational) {
+                return "rot";
+            }
+            return velocityId is 1 or 2 or 5 or 6 ? "x" : "y";
+        }
+
+        /// <summary>
+        /// Maps a UI velocity glyph id (1..8) to +1 or -1 relative to this reference frame.
+        /// Symbola glyphs: (2,5)=Right, (1,6)=Left, (3,8)=Up, (4,7)=Down; rotational odd=CCW, even=CW.
+        /// </summary>
+        public int GetVelocitySign(int velocityId, bool isRotational) {
+            if (velocityId is < 1 or > 8) {
+                return 1;
+            }
+            if (isRotational) {
+                bool isCCW = (velocityId % 2) == 1;
+                return isCCW ? (RotPositiveCCW ? 1 : -1) : (RotPositiveCCW ? -1 : 1);
+            }
+            return velocityId switch {
+                2 or 5 => XPositiveRight ? 1 : -1,
+                1 or 6 => XPositiveRight ? -1 : 1,
+                3 or 8 => YPositiveUp ? 1 : -1,
+                4 or 7 => YPositiveUp ? -1 : 1,
+                _ => 1
+            };
+        }
+    }
+
     public class SystemDiagram { 
         private static readonly ImmutableDictionary<string, int> modifierIDDict;
         private static readonly ImmutableDictionary<int, string> modifierIDDictReverse;
@@ -86,6 +138,18 @@ namespace BoGLWeb {
             typeBuilder.Add("System_O_PM_Motor", 27);
             typeBuilder.Add("System_O_VC_Transducer", 28);
             typeBuilder.Add("System_MR_Pulley_Grounded", 29);
+            typeBuilder.Add("System_H_Hydraulic_Pump", 30);
+            typeBuilder.Add("System_H_Storage_Tank", 31);
+            typeBuilder.Add("System_H_Pipe_Restriction", 32);
+            typeBuilder.Add("System_H_Fluid_Inertia", 33);
+            typeBuilder.Add("System_H_Pressure_Source", 34);
+            typeBuilder.Add("System_H_Flow_Source", 35);
+            typeBuilder.Add("System_H_Pressure_Junction", 36);
+            typeBuilder.Add("System_H_Reservoir", 37);
+            typeBuilder.Add("System_H_Positive_Disp_Pump", 38);
+            typeBuilder.Add("System_H_Centrifugal_Pump", 39);
+            typeBuilder.Add("System_H_Piston_Cylinder", 40);
+            typeBuilder.Add("System_H_Hydraulic_Jack", 41);
 
             typeIDDict = typeBuilder.ToImmutable();
 
@@ -121,6 +185,18 @@ namespace BoGLWeb {
             typeBuilderReverse.Add(27, "System_O_PM_Motor");
             typeBuilderReverse.Add(28, "System_O_VC_Transducer");
             typeBuilderReverse.Add(29, "System_MR_Pulley_Grounded");
+            typeBuilderReverse.Add(30, "System_H_Hydraulic_Pump");
+            typeBuilderReverse.Add(31, "System_H_Storage_Tank");
+            typeBuilderReverse.Add(32, "System_H_Pipe_Restriction");
+            typeBuilderReverse.Add(33, "System_H_Fluid_Inertia");
+            typeBuilderReverse.Add(34, "System_H_Pressure_Source");
+            typeBuilderReverse.Add(35, "System_H_Flow_Source");
+            typeBuilderReverse.Add(36, "System_H_Pressure_Junction");
+            typeBuilderReverse.Add(37, "System_H_Reservoir");
+            typeBuilderReverse.Add(38, "System_H_Positive_Disp_Pump");
+            typeBuilderReverse.Add(39, "System_H_Centrifugal_Pump");
+            typeBuilderReverse.Add(40, "System_H_Piston_Cylinder");
+            typeBuilderReverse.Add(41, "System_H_Hydraulic_Jack");
 
             typeIDDictReverse = typeBuilderReverse.ToImmutable();
         }
@@ -132,6 +208,9 @@ namespace BoGLWeb {
 
         // Leaving this out of JSON for now because we're not expecting to use it currently
         private Dictionary<string, double> header;
+
+        [JsonProperty("frame")]
+        private VelocityFrame frame = VelocityFrame.Default;
 
         // Editor list for Canvas changes
         //public EditionList<CanvasChange> changes;
@@ -160,7 +239,24 @@ namespace BoGLWeb {
             this.header = header;
             this.elements = elements;
             this.edges = edges;
+            bool xPos = !header.TryGetValue("vfXPos", out double vx) || vx >= 0;
+            bool yPos = !header.TryGetValue("vfYPos", out double vy) || vy >= 0;
+            bool rotPos = !header.TryGetValue("vfRotPos", out double vr) || vr >= 0;
+            this.frame = new VelocityFrame(xPos, yPos, rotPos);
         }
+
+        /// <summary>Returns the diagram's active global sign-convention VelocityFrame.</summary>
+        public VelocityFrame GetVelocityFrame() {
+            return this.frame ?? VelocityFrame.Default;
+        }
+
+        /// <summary>Updates the diagram's global VelocityFrame (falling back to +x right, +y up, +theta CCW).</summary>
+        public void SetVelocityFrame(VelocityFrame? value) {
+            this.frame = value ?? VelocityFrame.Default;
+        }
+
+        /// <summary>Returns true if the element ID belongs to the Phase 4 Hydraulics palette (30–41).</summary>
+        public static bool IsHydraulicElementType(int elementType) => elementType is >= 30 and <= 41;
 
         public static SystemDiagram squishIds(SystemDiagram systemDiagram) {
             //Need to squish element ids, modify edge ids to match
@@ -178,17 +274,16 @@ namespace BoGLWeb {
             //Find all ids which need to be squished
             Console.WriteLine(systemDiagram.getElements());
             for (int i = 0; i < elementIds.Count; i++) {
+                Element oldElement = systemDiagram.getElementById(elementIds[i])
+                    ?? throw new ArgumentException($"Element id {elementIds[i]} missing during ID normalization.");
+                squishMap[elementIds[i]] = i;
                 Element newElement;
                 if (elementIds[i] != i) {
-                    //We found id which needs to be squished
-                    squishMap.Add(elementIds[i], i);
-                    Element oldElement = systemDiagram.getElement(i);
                     newElement = new Element(oldElement.getType(), oldElement.getName(), oldElement.getX(), oldElement.getY(), i);
                     newElement.modifiers = oldElement.getModifiers();
                     newElement.setVelocity(oldElement.getVelocity());
                 } else {
-                    squishMap.Add(i, i);
-                    newElement = systemDiagram.getElement(i);
+                    newElement = oldElement;
                 }
                 updatedElements.Add(i, newElement);
             }
@@ -200,16 +295,16 @@ namespace BoGLWeb {
             List<Edge> updatedEdges = new();
             //Update edgesBySource
             foreach (Edge edge in systemDiagram.getEdges()) {
-                int e1 = edge.getTarget();
-                int e2 = edge.getSource();
-                Console.WriteLine("E1: " + e1);
-                Console.WriteLine("E2: " + e2);
-                Element newE1 = updatedElements[squishMap[e1]];
-                Element newE2 = updatedElements[squishMap[e2]];
-                updatedEdges.Add(new Edge(newE1, newE2, newE1.GetID(), newE2.GetID(), edge.getVelocity()));
+                int srcKey = squishMap.ContainsKey(edge.getSource()) ? edge.getSource() : edge.getE1().GetID();
+                int dstKey = squishMap.ContainsKey(edge.getTarget()) ? edge.getTarget() : edge.getE2().GetID();
+                Element newE1 = updatedElements[squishMap[srcKey]];
+                Element newE2 = updatedElements[squishMap[dstKey]];
+                updatedEdges.Add(new Edge(newE1, newE2, newE1.GetID(), newE2.GetID(), edge.getVelocity(), edge.GetLeverArm(), edge.GetLeverOffset()));
             }
 
-            return new SystemDiagram(systemDiagram.getHeader(), updatedElements.Values.ToList(), updatedEdges);
+            SystemDiagram squished = new(new Dictionary<string, double>(systemDiagram.getHeader()), updatedElements.Values.ToList(), updatedEdges);
+            squished.SetVelocityFrame(systemDiagram.GetVelocityFrame());
+            return squished;
         }
 
         public Dictionary<string, double> getHeader() {
@@ -302,9 +397,11 @@ namespace BoGLWeb {
                 string tok = tokenQueue.Dequeue();
                 if (tok.Equals("name")) {
                     name = tokenQueue.Dequeue();
-                    type = typeIDDict.GetValueOrDefault(name);
+                    if (!typeIDDict.TryGetValue(name, out type)) {
+                        throw new ArgumentException($"Unsupported or unknown element type '{name}' in .bogl file.");
+                    }
                     name = name.Replace("System_MR_", "").Replace("System_MT_", "").Replace("System_E_", "")
-                        .Replace("System_O_", "") + elementId;
+                        .Replace("System_O_", "").Replace("System_H_", "") + elementId;
                 } else {
                     // The grammar is not being followed for the .bogl file
                     Console.WriteLine("Name was missing. Got: <" + tok + "> instead");
@@ -386,7 +483,9 @@ namespace BoGLWeb {
                     while (!foundCloseBrace) {
                         int e1;
                         int e2;
-                        string velocity = "";
+                        int vel = 0;
+                        string leverArm = "";
+                        double? leverOffset = null;
 
                         //Check element1
                         string tok = arcsTokenQueue.Dequeue();
@@ -408,25 +507,33 @@ namespace BoGLWeb {
                             throw new ArgumentException(errorMessage);
                         }
 
-                        //Modifiers
-                        tok = arcsTokenQueue.Dequeue();
-                        switch (tok) {
-                            //TODO Confirm that this is the only modifier
-                            case "velocity":
-                                velocity = "VELOCITY" + Convert.ToInt32(arcsTokenQueue.Dequeue());
-                                break;
-                            case "}":
-                                foundCloseBrace = true;
-                                break;
+                        // Edge modifiers (velocity, leverArm, leverOffset) until closing brace
+                        while (!foundCloseBrace) {
+                            tok = arcsTokenQueue.Dequeue();
+                            switch (tok) {
+                                case "velocity":
+                                    vel = Convert.ToInt32(arcsTokenQueue.Dequeue());
+                                    break;
+                                case "leverArm":
+                                    leverArm = arcsTokenQueue.Dequeue();
+                                    break;
+                                case "leverOffset":
+                                    leverOffset = Convert.ToDouble(arcsTokenQueue.Dequeue(), CultureInfo.InvariantCulture);
+                                    break;
+                                case "}":
+                                    foundCloseBrace = true;
+                                    break;
+                                default:
+                                    // Tolerate future key-value metadata fields inside [Arcs] blocks for forward compatibility
+                                    if (arcsTokenQueue.Count == 0) {
+                                        throw new ArgumentException(errorMessage);
+                                    }
+                                    arcsTokenQueue.Dequeue();
+                                    break;
+                            }
                         }
 
-                        if (!velocity.Contains("VELOCITY")) {
-                            arcs.Add(new Edge(elements[e1], elements[e2], e1, e2));
-                        } else {
-                            arcs.Add(new Edge(elements[e1], elements[e2], e1, e2,
-                                Convert.ToInt32(velocity.Replace("VELOCITY", ""))));
-                            foundCloseBrace = arcsTokenQueue.Dequeue().Equals("}");
-                        }
+                        arcs.Add(new Edge(elements[e1], elements[e2], e1, e2, vel, leverArm, leverOffset));
                     }
                 } else {
                     // The grammar is not being followed
@@ -472,12 +579,37 @@ namespace BoGLWeb {
             if (sysDiagram is null) {
                 return null;
             }
+            sysDiagram.SetVelocityFrame(sysDiagram.frame);
 
-            foreach (dynamic? bond in parsedJSON.bonds) {
-                sysDiagram.edges.Add(new Edge(sysDiagram.getElementById(int.Parse(bond.source.id.ToString())),
-                    sysDiagram.getElementById(int.Parse(bond.target.id.ToString())), int.Parse(bond.source.id.ToString()),
-                    int.Parse(bond.target.id.ToString()),
-                    int.Parse(bond.velocity.ToString())));
+            if (parsedJSON?.bonds != null) {
+                foreach (dynamic? bond in parsedJSON.bonds) {
+                    string arm = bond.leverArm != null ? bond.leverArm.ToString() : "";
+                    double? offset = null;
+                    if (bond.leverOffset != null && bond.leverOffset.Type != JTokenType.Null) {
+                        offset = double.Parse(bond.leverOffset.ToString(), CultureInfo.InvariantCulture);
+                    }
+                    sysDiagram.edges.Add(new Edge(sysDiagram.getElementById(int.Parse(bond.source.id.ToString())),
+                        sysDiagram.getElementById(int.Parse(bond.target.id.ToString())), int.Parse(bond.source.id.ToString()),
+                        int.Parse(bond.target.id.ToString()),
+                        int.Parse(bond.velocity.ToString()),
+                        arm,
+                        offset));
+                }
+            }
+
+            // Rebind Element references on C#-serialized edges
+            for (int i = 0; i < sysDiagram.edges.Count; i++) {
+                Edge ed = sysDiagram.edges[i];
+                if (ed.getE1() == null || ed.getE2() == null) {
+                    sysDiagram.edges[i] = new Edge(
+                        sysDiagram.getElementById(ed.getSource()),
+                        sysDiagram.getElementById(ed.getTarget()),
+                        ed.getSource(),
+                        ed.getTarget(),
+                        ed.getVelocity(),
+                        ed.GetLeverArm(),
+                        ed.GetLeverOffset());
+                }
             }
 
             return sysDiagram;
@@ -579,7 +711,22 @@ namespace BoGLWeb {
 
             builder.AppendLine("<name>" + ruleFileName + "</name>");
 
-            builder.AppendLine("<globalLabels />");
+            VelocityFrame vf = this.GetVelocityFrame();
+            if (vf.XPositiveRight && vf.YPositiveUp && vf.RotPositiveCCW) {
+                builder.AppendLine("<globalLabels />");
+            } else {
+                builder.AppendLine("<globalLabels>");
+                if (!vf.XPositiveRight) {
+                    builder.AppendLine("<string>vf_x_neg</string>");
+                }
+                if (!vf.YPositiveUp) {
+                    builder.AppendLine("<string>vf_y_neg</string>");
+                }
+                if (!vf.RotPositiveCCW) {
+                    builder.AppendLine("<string>vf_rot_neg</string>");
+                }
+                builder.AppendLine("</globalLabels>");
+            }
             builder.AppendLine("<globalVariables />");
             int arc1 = 0;
             //Add arcs
@@ -589,7 +736,20 @@ namespace BoGLWeb {
                     string arcname = "arc" + (arc1++);
                     builder.AppendLine("<arc>");
                     builder.AppendLine("<name>" + arcname + "</name>");
-                    builder.AppendLine("<localLabels />");
+                    bool hasLeverArm = !string.IsNullOrWhiteSpace(edge.GetLeverArm());
+                    bool hasEdgeVel = edge.getVelocity() != 0;
+                    if (hasLeverArm || hasEdgeVel) {
+                        builder.AppendLine("<localLabels>");
+                        if (hasLeverArm) {
+                            builder.AppendLine("<string>lever_arm:" + SecurityElement.Escape(edge.GetLeverArm().Trim()) + "</string>");
+                        }
+                        if (hasEdgeVel) {
+                            builder.AppendLine("<string>edge_vel:" + edge.getVelocity() + "</string>");
+                        }
+                        builder.AppendLine("</localLabels>");
+                    } else {
+                        builder.AppendLine("<localLabels />");
+                    }
                     builder.AppendLine("<localVariables />");
                     builder.AppendLine("<From>" + edge.getE1().getName() + "</From>");
                     builder.AppendLine("<To>" + edge.getE2().getName() + "</To>");
@@ -612,12 +772,17 @@ namespace BoGLWeb {
                 builder.AppendLine("<localLabels>");
                 Regex r = new(@"\d+", RegexOptions.None);
                 builder.AppendLine("<string>" + r.Replace(element.getName(), "") + "</string>");
+                if (VelocityFrame.IsRotationalElementType(element.getType())) {
+                    builder.AppendLine("<string>vf_rot_domain</string>");
+                }
                 foreach (string n in element.getLabelList()) {
                     builder.AppendLine("<string>" + n + "</string>");
                 }
 
                 builder.AppendLine("</localLabels>");
-                builder.AppendLine("<localVariables />");
+                builder.AppendLine("<localVariables>");
+                builder.AppendLine($"<string>vf_xy:{element.getX().ToString(CultureInfo.InvariantCulture)},{element.getY().ToString(CultureInfo.InvariantCulture)}</string>");
+                builder.AppendLine("</localVariables>");
 
                 builder.AppendLine("<X>0</X>");
                 builder.AppendLine("<Y>0</Y>");
@@ -704,6 +869,23 @@ namespace BoGLWeb {
                 squishedSystemDiagram.header.Add("zoom", 5.0); 
             }
 
+            VelocityFrame vf = squishedSystemDiagram.GetVelocityFrame();
+            if (!vf.XPositiveRight) {
+                squishedSystemDiagram.header["vfXPos"] = -1.0;
+            } else {
+                squishedSystemDiagram.header.Remove("vfXPos");
+            }
+            if (!vf.YPositiveUp) {
+                squishedSystemDiagram.header["vfYPos"] = -1.0;
+            } else {
+                squishedSystemDiagram.header.Remove("vfYPos");
+            }
+            if (!vf.RotPositiveCCW) {
+                squishedSystemDiagram.header["vfRotPos"] = -1.0;
+            } else {
+                squishedSystemDiagram.header.Remove("vfRotPos");
+            }
+
             foreach (KeyValuePair<string, double> entry in squishedSystemDiagram.header) {
                 sb.Append(entry.Key);
                 sb.Append(" ");
@@ -757,6 +939,16 @@ namespace BoGLWeb {
                     sb.Append('\n');
                     sb.Append("velocity ");
                     sb.Append(edge.getVelocity());
+                }
+                if (!string.IsNullOrWhiteSpace(edge.GetLeverArm())) {
+                    sb.Append('\n');
+                    sb.Append("leverArm ");
+                    sb.Append(edge.GetLeverArm().Trim().Replace(" ", ""));
+                }
+                if (edge.GetLeverOffset().HasValue) {
+                    sb.Append('\n');
+                    sb.Append("leverOffset ");
+                    sb.Append(edge.GetLeverOffset()!.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
                 sb.Append('\n');
@@ -891,7 +1083,10 @@ namespace BoGLWeb {
             /// </summary>
             /// <param name="name">The name of the modifier to add</param>
             public void addModifier(string name) {
-                this.modifiers.Add(modifierIDDict.GetValueOrDefault(name));
+                string key = name.StartsWith("INCLUDE_", StringComparison.Ordinal) ? name["INCLUDE_".Length..] : name;
+                if (modifierIDDict.TryGetValue(key, out int modId)) {
+                    this.modifiers.Add(modId);
+                }
             }
 
             /// <summary>
@@ -1115,6 +1310,10 @@ namespace BoGLWeb {
             protected readonly int target;
             [JsonProperty]
             protected int velocity;
+            [JsonProperty("leverArm")]
+            protected string leverArm = "";
+            [JsonProperty("leverOffset")]
+            protected double? leverOffset;
 
             /// <summary>
             /// Tracks the undo/redo and general IDs for this <c>Edge</c>.
@@ -1124,30 +1323,39 @@ namespace BoGLWeb {
             private int? ID;
 
             /// <summary>
+            /// JSON deserialization constructor for serialized <c>Edge</c> records.
+            /// </summary>
+            [JsonConstructor]
+            public Edge(int source, int target, int velocity = 0, string? leverArm = "", double? leverOffset = null) {
+                this.e1 = null!;
+                this.e2 = null!;
+                this.source = source;
+                this.target = target;
+                this.velocity = velocity;
+                this.leverArm = leverArm ?? "";
+                this.leverOffset = leverOffset;
+            }
+
+            /// <summary>
             /// Creates an edge between two parsedElements
             /// </summary>
             /// <param name="e1">The first element</param>
             /// <param name="e2">The second element</param>
-            public Edge(Element e1, Element e2, int source, int target) {
-                this.e1 = e1;
-                this.e2 = e2;
-                this.source = source;
-                this.target = target;
-                this.velocity = 0;
+            public Edge(Element e1, Element e2, int source, int target)
+                : this(e1, e2, source, target, 0, "", null) {
             }
 
             /// <summary>
-            /// Creates an edge between two parsedElements witha  velocity
+            /// Creates an edge between two parsedElements with a velocity and optional lever arm metadata.
             /// </summary>
-            /// <param name="e1">The first element</param>
-            /// <param name="e2">The second element</param>
-            /// <param name="velocity">The velocity of the element</param>
-            public Edge(Element e1, Element e2, int source, int target, int velocity) {
+            public Edge(Element e1, Element e2, int source, int target, int velocity, string? leverArm = "", double? leverOffset = null) {
                 this.e1 = e1;
                 this.e2 = e2;
                 this.source = source;
                 this.target = target;
                 this.velocity = velocity;
+                this.leverArm = leverArm ?? "";
+                this.leverOffset = leverOffset;
             }
 
             /// <summary>
@@ -1171,6 +1379,11 @@ namespace BoGLWeb {
                     this.target = this.e2.GetID();
                 }
                 this.velocity = obj.Value<int>("velocity");
+                this.leverArm = obj.Value<string>("leverArm") ?? "";
+                JToken? offTok = obj.GetValue("leverOffset");
+                this.leverOffset = offTok != null && offTok.Type != JTokenType.Null
+                    ? offTok.Value<double>()
+                    : (double?)null;
             }
 
             /// <summary>
@@ -1221,6 +1434,22 @@ namespace BoGLWeb {
                 this.velocity = vel;
             }
 
+            /// <summary>Returns the signed distance/radius modulus string on a Lever or Pulley attachment wire.</summary>
+            public string GetLeverArm() => this.leverArm ?? "";
+
+            /// <summary>Sets the signed distance/radius modulus string on a Lever or Pulley attachment wire.</summary>
+            public void SetLeverArm(string? arm) {
+                this.leverArm = arm ?? "";
+            }
+
+            /// <summary>Returns the visual attachment pixel offset along a Lever bar or Pulley rim, if set.</summary>
+            public double? GetLeverOffset() => this.leverOffset;
+
+            /// <summary>Sets the visual attachment pixel offset along a Lever bar or Pulley rim.</summary>
+            public void SetLeverOffset(double? offset) {
+                this.leverOffset = offset;
+            }
+
             /// <summary>
             /// Serializes this Edge in accordance with JSON
             /// syntax.
@@ -1230,7 +1459,9 @@ namespace BoGLWeb {
                 return JsonConvert.SerializeObject(new {
                     source = this.e1,
                     target = this.e2,
-                    this.velocity
+                    this.velocity,
+                    this.leverArm,
+                    this.leverOffset
                 });
             }
 
@@ -1262,7 +1493,7 @@ namespace BoGLWeb {
             /// The copy.
             /// </returns>
             public Edge Copy(bool isDistinct) {
-                Edge copy = new(this.e1, this.e2, this.source, this.target, this.velocity);
+                Edge copy = new(this.e1, this.e2, this.source, this.target, this.velocity, this.leverArm, this.leverOffset);
                 copy.AssignID(this.ID, isDistinct);
                 return copy;
             }

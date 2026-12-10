@@ -1,4 +1,5 @@
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace BoGLWeb.Json {
     // Root myDeserializedClass = JsonConvert.DeserializeObject<Root>(myJsonResponse);
@@ -17,6 +18,19 @@ namespace BoGLWeb.Json {
             get;
             set;
         }
+
+        public double? leverOffset {
+            get;
+            set;
+        }
+
+        public string? leverArm {
+            get;
+            set;
+        }
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken>? ExtraData { get; set; }
     }
 
     public class Element {
@@ -49,6 +63,18 @@ namespace BoGLWeb.Json {
             get;
             set;
         }
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken>? ExtraData { get; set; }
+    }
+
+    public class FrameDto {
+        public bool xPositiveRight { get; set; } = true;
+        public bool yPositiveUp { get; set; } = true;
+        public bool rotPositiveCCW { get; set; } = true;
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken>? ExtraData { get; set; }
     }
 
     public class Root {
@@ -61,6 +87,14 @@ namespace BoGLWeb.Json {
             get;
             set;
         }
+
+        public FrameDto? frame {
+            get;
+            set;
+        }
+
+        [JsonExtensionData]
+        public IDictionary<string, JToken>? ExtraData { get; set; }
 
         public string generateUrl() {
             return JsonConvert.SerializeObject(this);

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Atmospheric Reservoir / Hydraulic Ground Patm (0 reference / ReservoirStorage) -->
+  <!-- Dip pipe into open fluid basin -->
+  <line x1="100" y1="22" x2="100" y2="86" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <!-- Open-top reservoir tank -->
+  <path d="M 40 50 L 40 120 L 160 120 L 160 50" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Liquid wave lines inside reservoir -->
+  <path d="M 54 78 Q 69 70, 84 78 T 114 78 T 146 78" fill="none" stroke="#000000" stroke-width="5" stroke-linecap="round"/>
+  <path d="M 56 98 Q 70 90, 84 98 T 114 98 T 144 98" fill="none" stroke="#000000" stroke-width="5" stroke-linecap="round"/>
+  <!-- Atmospheric ground bars beneath reservoir matching elec_ground / mech_ground -->
+  <line x1="100" y1="120" x2="100" y2="142" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <line x1="56" y1="142" x2="144" y2="142" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <line x1="72" y1="158" x2="128" y2="158" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+  <line x1="86" y1="174" x2="114" y2="174" stroke="#000000" stroke-width="7" stroke-linecap="round"/>
+</svg>

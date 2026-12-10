@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Pipe Restriction / Orifice / Relief Valve (R element, 1-junction) -->
+  <!-- Outer pipe walls with end flanges -->
+  <path d="M 22 44 L 22 64 L 178 64 L 178 44" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 22 156 L 22 136 L 178 136 L 178 156" fill="none" stroke="#000000" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Upper and lower orifice constriction plates -->
+  <rect x="86" y="64" width="28" height="23" fill="#000000"/>
+  <rect x="86" y="113" width="28" height="23" fill="#000000"/>
+  <!-- Laminar restriction throat lines -->
+  <line x1="76" y1="95" x2="124" y2="95" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>
+  <line x1="76" y1="105" x2="124" y2="105" stroke="#000000" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

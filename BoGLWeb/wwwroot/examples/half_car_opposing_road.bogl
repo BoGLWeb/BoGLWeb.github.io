@@ -1,0 +1,141 @@
+[Header]
+panX 0
+panY 42
+zoom 0.95
+
+[Elements]
+{
+	name System_MT_Velocity_Input
+	x -265.7
+	y 127.82
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x -273.7
+	y -3.28
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x -279.3
+	y -134.28
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x -381.7
+	y -247.28
+	modifiers {
+		PARALLEL
+	}
+}
+{
+	name System_MT_Damper
+	x -220.1
+	y -239.78
+	modifiers {
+		PARALLEL
+	}
+}
+{
+	name System_MR_Lever
+	x -124.1
+	y -357.68
+	modifiers {
+	}
+}
+{
+	name System_MT_Velocity_Input
+	x 75.1
+	y 156.62
+	modifiers {
+		VELOCITY 4
+	}
+}
+{
+	name System_MT_Spring
+	x 67.1
+	y 25.52
+	modifiers {
+	}
+}
+{
+	name System_MT_Mass
+	x 61.5
+	y -105.48
+	modifiers {
+		VELOCITY 3
+	}
+}
+{
+	name System_MT_Spring
+	x -40.9
+	y -218.48
+	modifiers {
+		PARALLEL
+	}
+}
+{
+	name System_MT_Damper
+	x 120.7
+	y -210.98
+	modifiers {
+		PARALLEL
+	}
+}
+
+[Arcs]
+{
+	element1 0
+	element2 1
+}
+{
+	element1 2
+	element2 1
+}
+{
+	element1 2
+	element2 4
+}
+{
+	element1 2
+	element2 3
+}
+{
+	element1 6
+	element2 7
+}
+{
+	element1 8
+	element2 7
+}
+{
+	element1 8
+	element2 10
+}
+{
+	element1 8
+	element2 9
+}
+{
+	element1 3
+	element2 5
+}
+{
+	element1 4
+	element2 5
+}
+{
+	element1 9
+	element2 5
+}
+{
+	element1 10
+	element2 5
+}

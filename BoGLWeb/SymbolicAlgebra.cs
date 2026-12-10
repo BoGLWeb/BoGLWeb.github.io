@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 
 namespace BoGLWeb {
@@ -88,53 +89,53 @@ namespace BoGLWeb {
         }
 
         /// <summary>
-        /// Multivariate polynomial over exact 64-bit integer coefficients.
+        /// Multivariate polynomial over exact arbitrary-precision integer coefficients.
         /// </summary>
         internal sealed class SymbolicPoly : IEquatable<SymbolicPoly> {
-            public static readonly SymbolicPoly Zero = new(new Dictionary<Monomial, long>());
-            public static readonly SymbolicPoly One = FromInt(1);
+            public static readonly SymbolicPoly Zero = new(new Dictionary<Monomial, BigInteger>());
+            public static readonly SymbolicPoly One = FromInt(BigInteger.One);
 
-            private readonly Dictionary<Monomial, long> terms;
+            private readonly Dictionary<Monomial, BigInteger> terms;
 
-            private SymbolicPoly(Dictionary<Monomial, long> terms) {
-                this.terms = new Dictionary<Monomial, long>();
+            private SymbolicPoly(Dictionary<Monomial, BigInteger> terms) {
+                this.terms = new Dictionary<Monomial, BigInteger>();
                 foreach (var kv in terms) {
-                    if (kv.Value != 0) {
+                    if (!kv.Value.IsZero) {
                         this.terms[kv.Key] = kv.Value;
                     }
                 }
             }
 
-            public static SymbolicPoly FromInt(long value) {
-                if (value == 0) return Zero;
-                return new SymbolicPoly(new Dictionary<Monomial, long> { { Monomial.One, value } });
+            public static SymbolicPoly FromInt(BigInteger value) {
+                if (value.IsZero) return Zero;
+                return new SymbolicPoly(new Dictionary<Monomial, BigInteger> { { Monomial.One, value } });
             }
 
             public static SymbolicPoly FromVar(string name) {
-                return new SymbolicPoly(new Dictionary<Monomial, long> { { Monomial.FromVar(name), 1 } });
+                return new SymbolicPoly(new Dictionary<Monomial, BigInteger> { { Monomial.FromVar(name), BigInteger.One } });
             }
 
             public bool IsZero => terms.Count == 0;
-            public bool IsOne => terms.Count == 1 && terms.TryGetValue(Monomial.One, out long v) && v == 1;
-            public bool IsMinusOne => terms.Count == 1 && terms.TryGetValue(Monomial.One, out long v) && v == -1;
+            public bool IsOne => terms.Count == 1 && terms.TryGetValue(Monomial.One, out BigInteger v) && v == BigInteger.One;
+            public bool IsMinusOne => terms.Count == 1 && terms.TryGetValue(Monomial.One, out BigInteger v) && v == -BigInteger.One;
             public bool IsSingleTerm => terms.Count == 1;
             public bool IsConstant => terms.Count == 0 || (terms.Count == 1 && terms.ContainsKey(Monomial.One));
 
-            public long LeadingCoefficient {
+            public BigInteger LeadingCoefficient {
                 get {
-                    if (IsZero) return 0;
+                    if (IsZero) return BigInteger.Zero;
                     foreach (var kv in GetOrderedTerms()) {
                         return kv.Value;
                     }
-                    return 0;
+                    return BigInteger.Zero;
                 }
             }
 
-            public bool IsNegativeLeading => LeadingCoefficient < 0;
+            public bool IsNegativeLeading => LeadingCoefficient < BigInteger.Zero;
 
             public SymbolicPoly Negate() {
                 if (IsZero) return Zero;
-                Dictionary<Monomial, long> res = new();
+                Dictionary<Monomial, BigInteger> res = new();
                 foreach (var kv in terms) res[kv.Key] = -kv.Value;
                 return new SymbolicPoly(res);
             }
@@ -142,10 +143,10 @@ namespace BoGLWeb {
             public SymbolicPoly Add(SymbolicPoly other) {
                 if (IsZero) return other;
                 if (other.IsZero) return this;
-                Dictionary<Monomial, long> res = new(terms);
+                Dictionary<Monomial, BigInteger> res = new(terms);
                 foreach (var kv in other.terms) {
-                    long sum = checked(res.GetValueOrDefault(kv.Key) + kv.Value);
-                    if (sum == 0) res.Remove(kv.Key);
+                    BigInteger sum = res.GetValueOrDefault(kv.Key, BigInteger.Zero) + kv.Value;
+                    if (sum.IsZero) res.Remove(kv.Key);
                     else res[kv.Key] = sum;
                 }
                 return new SymbolicPoly(res);
@@ -157,55 +158,49 @@ namespace BoGLWeb {
                 if (IsZero || other.IsZero) return Zero;
                 if (IsOne) return other;
                 if (other.IsOne) return this;
-                Dictionary<Monomial, long> res = new();
+                Dictionary<Monomial, BigInteger> res = new();
                 foreach (var a in terms) {
                     foreach (var b in other.terms) {
                         Monomial m = a.Key.Multiply(b.Key);
-                        long prod = checked(a.Value * b.Value);
-                        long sum = checked(res.GetValueOrDefault(m) + prod);
-                        if (sum == 0) res.Remove(m);
+                        BigInteger prod = a.Value * b.Value;
+                        BigInteger sum = res.GetValueOrDefault(m, BigInteger.Zero) + prod;
+                        if (sum.IsZero) res.Remove(m);
                         else res[m] = sum;
                     }
                 }
                 return new SymbolicPoly(res);
             }
 
-            public (long IntGcd, Monomial MonGcd) ContentGcd() {
-                if (IsZero) return (0, Monomial.One);
-                long g = 0;
+            public (BigInteger IntGcd, Monomial MonGcd) ContentGcd() {
+                if (IsZero) return (BigInteger.Zero, Monomial.One);
+                BigInteger g = BigInteger.Zero;
                 Monomial? mGcd = null;
                 foreach (var kv in terms) {
-                    long absVal = Math.Abs(kv.Value);
-                    g = g == 0 ? absVal : IntGcd(g, absVal);
+                    BigInteger absVal = BigInteger.Abs(kv.Value);
+                    g = g.IsZero ? absVal : IntGcd(g, absVal);
                     mGcd = mGcd is null ? kv.Key : mGcd.Gcd(kv.Key);
                 }
                 return (g, mGcd ?? Monomial.One);
             }
 
-            public SymbolicPoly DivideExact(long intDivisor, Monomial monDivisor) {
+            public SymbolicPoly DivideExact(BigInteger intDivisor, Monomial monDivisor) {
                 if (IsZero) return Zero;
-                Dictionary<Monomial, long> res = new();
+                Dictionary<Monomial, BigInteger> res = new();
                 foreach (var kv in terms) {
                     res[kv.Key.DivideExact(monDivisor)] = kv.Value / intDivisor;
                 }
                 return new SymbolicPoly(res);
             }
 
-            public static long IntGcd(long a, long b) {
-                a = Math.Abs(a);
-                b = Math.Abs(b);
-                while (b != 0) {
-                    long t = a % b;
-                    a = b;
-                    b = t;
-                }
-                return a == 0 ? 1 : a;
+            public static BigInteger IntGcd(BigInteger a, BigInteger b) {
+                BigInteger g = BigInteger.GreatestCommonDivisor(BigInteger.Abs(a), BigInteger.Abs(b));
+                return g.IsZero ? BigInteger.One : g;
             }
 
-            private IEnumerable<KeyValuePair<Monomial, long>> GetOrderedTerms() {
+            private IEnumerable<KeyValuePair<Monomial, BigInteger>> GetOrderedTerms() {
                 return terms
                     .OrderByDescending(kv => kv.Key.IsOne ? 1 : 0)
-                    .ThenBy(kv => kv.Value < 0 ? 1 : 0)
+                    .ThenBy(kv => kv.Value < BigInteger.Zero ? 1 : 0)
                     .ThenBy(kv => kv.Key.ToString(), StringComparer.Ordinal);
             }
 
@@ -214,9 +209,9 @@ namespace BoGLWeb {
                 StringBuilder sb = new();
                 bool first = true;
                 foreach (var kv in GetOrderedTerms()) {
-                    long coeff = kv.Value;
-                    bool neg = coeff < 0;
-                    long mag = Math.Abs(coeff);
+                    BigInteger coeff = kv.Value;
+                    bool neg = coeff < BigInteger.Zero;
+                    BigInteger mag = BigInteger.Abs(coeff);
                     if (!first) {
                         sb.Append(neg ? " - " : " + ");
                     } else if (neg) {
@@ -227,7 +222,7 @@ namespace BoGLWeb {
                     if (kv.Key.IsOne) {
                         sb.Append(mag);
                     } else {
-                        if (mag != 1) {
+                        if (mag != BigInteger.One) {
                             sb.Append(mag).Append(' ');
                         }
                         sb.Append(kv.Key.ToLatex());
@@ -239,7 +234,7 @@ namespace BoGLWeb {
             public bool Equals(SymbolicPoly? other) {
                 if (other is null || terms.Count != other.terms.Count) return false;
                 foreach (var kv in terms) {
-                    if (!other.terms.TryGetValue(kv.Key, out long v) || v != kv.Value) return false;
+                    if (!other.terms.TryGetValue(kv.Key, out BigInteger v) || v != kv.Value) return false;
                 }
                 return true;
             }
@@ -280,7 +275,7 @@ namespace BoGLWeb {
                 // Divide out common integer and monomial content between numerator and denominator.
                 var (ng, nm) = num.ContentGcd();
                 var (dg, dm) = den.ContentGcd();
-                long g = SymbolicPoly.IntGcd(ng, dg);
+                BigInteger g = SymbolicPoly.IntGcd(ng, dg);
                 Monomial m = nm.Gcd(dm);
                 num = num.DivideExact(g, m);
                 den = den.DivideExact(g, m);
@@ -315,8 +310,49 @@ namespace BoGLWeb {
                 }
             }
 
-            public static SymbolicRational FromInt(long v) =>
-                v == 0 ? Zero : new SymbolicRational(SymbolicPoly.FromInt(v), SymbolicPoly.One, true);
+            /// <summary>Constructs an exact integer rational constant.</summary>
+            public static SymbolicRational FromInt(BigInteger v) =>
+                v.IsZero ? Zero : new SymbolicRational(SymbolicPoly.FromInt(v), SymbolicPoly.One, true);
+
+            /// <summary>Constructs an exact integer fraction <paramref name="num"/>/<paramref name="den"/>.</summary>
+            public static SymbolicRational FromFraction(BigInteger num, BigInteger den) =>
+                new(SymbolicPoly.FromInt(num), SymbolicPoly.FromInt(den), false);
+
+            /// <summary>Parses a numeric integer or rational string (e.g. "2" or "1/2") for numeric lever arms.</summary>
+            public static bool TryParseConstant(string? text, out SymbolicRational result) {
+                result = Zero;
+                if (string.IsNullOrWhiteSpace(text)) {
+                    return false;
+                }
+                string s = text.Trim();
+                int slash = s.IndexOf('/');
+                if (slash > 0 && slash < s.Length - 1) {
+                    if (BigInteger.TryParse(s[..slash], out BigInteger p) && BigInteger.TryParse(s[(slash + 1)..], out BigInteger q) && !q.IsZero) {
+                        result = FromFraction(p, q);
+                        return true;
+                    }
+                    return false;
+                }
+                if (BigInteger.TryParse(s, out BigInteger iv)) {
+                    result = FromInt(iv);
+                    return true;
+                }
+                if (decimal.TryParse(s, System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                        System.Globalization.CultureInfo.InvariantCulture, out decimal dec)) {
+                    int scale = 0;
+                    decimal scaled = dec;
+                    while (scaled != decimal.Truncate(scaled) && scale < 6) {
+                        scaled *= 10m;
+                        scale++;
+                    }
+                    BigInteger num = (BigInteger)decimal.Truncate(scaled);
+                    BigInteger den = BigInteger.One;
+                    for (int i = 0; i < scale; i++) den *= 10;
+                    result = FromFraction(num, den);
+                    return true;
+                }
+                return false;
+            }
 
             public static SymbolicRational FromVar(string name) =>
                 new(SymbolicPoly.FromVar(name), SymbolicPoly.One, true);

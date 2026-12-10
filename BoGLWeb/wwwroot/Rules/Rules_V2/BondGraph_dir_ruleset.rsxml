@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ruleSet xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <nextGenerationStep>
+    <nextGenerationSteps>Loop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+    <nextGenerationSteps>Stop</nextGenerationSteps>
+  </nextGenerationStep>
+  <ruleFileNames>
+    <string>Torque_InputRule_dir.grxml</string>
+    <string>VelocitySource_dir.grxml</string>
+    <string>ForceRule_dir.grxml</string>
+    <string>VoltageRule_dir.grxml</string>
+    <string>CurrentRule_dir.grxml</string>
+    <string>MassRule_dir.grxml</string>
+    <string>SpringRule_dir.grxml</string>
+    <string>DamperRule_dir.grxml</string>
+    <string>ShaftRule.grxml</string>
+    <string>BearingRule_dir.grxml</string>
+    <string>FlywheelRule_dir.grxml</string>
+    <string>CapacitorRule_dir.grxml</string>
+    <string>InductorRule_dir.grxml</string>
+    <string>ResistorRule_dir.grxml</string>
+    <string>Ground_Rule_Electrical_dir.grxml</string>
+    <string>GroundRule_dir.grxml</string>
+    <string>Reservoir_Junction_Rule_dir.grxml</string>
+    <string>Reservoir_1GND_Junction_Rule_dir.grxml</string>
+    <string>ReservoirRule_dir.grxml</string>
+    <string>Ground_Propagation_dir.grxml</string>
+    <string>StorageTankRule_dir.grxml</string>
+    <string>PipeRestrictionRule_dir.grxml</string>
+    <string>FluidInertiaRule_dir.grxml</string>
+    <string>PressureSourceRule_dir.grxml</string>
+    <string>FlowSourceRule_dir.grxml</string>
+    <string>HydraulicPumpRule_dir.grxml</string>
+    <string>Electrical_Transformer_Rule.grxml</string>
+    <string>Pulley_Rule_Simple.grxml</string>
+    <string>RackPinionRule_simple.grxml</string>
+    <string>Gear_Pair_Rule.grxml</string>
+    <string>Lever_Rule_Simple.grxml</string>
+    <string>BeltRule_Simple.grxml</string>
+    <string>GyratorRule.grxml</string>
+    <string>MotorWithSource_dir.grxml</string>
+    <string>MotorWithCircuit_dir.grxml</string>
+  </ruleFileNames>
+  <name>BondGraph_dir_ruleset</name>
+  <TriggerRuleNum>0</TriggerRuleNum>
+  <choiceMethod>Design</choiceMethod>
+  <interimCandidates>Unspecified</interimCandidates>
+  <finalCandidates>Unspecified</finalCandidates>
+  <recognizeSourceFiles />
+  <applySourceFiles />
+  <generationAfterNormal>Loop</generationAfterNormal>
+  <generationAfterChoice>Stop</generationAfterChoice>
+  <generationAfterCycleLimit>Stop</generationAfterCycleLimit>
+  <generationAfterNoRules>Stop</generationAfterNoRules>
+  <generationAfterTriggerRule>Stop</generationAfterTriggerRule>
+</ruleSet>

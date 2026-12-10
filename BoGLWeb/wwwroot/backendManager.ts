@@ -14,6 +14,11 @@ import { SVGSelection } from "./type_libraries/d3-selection";
 
 export namespace backendManager {
     let numsRan: number = 0;
+    let currentReferenceFrame = {
+        xPositiveRight: true,
+        yPositiveUp: true,
+        rotPositiveCCW: true
+    };
     export class BackendManager {
 
         imageBuffer = 15;
@@ -195,8 +200,16 @@ export namespace backendManager {
                 if (e.y > maxY) maxY = e.y;
 
                 let id = e.id ?? i++;
-                elements.set(id, bondGraph ? new BondGraphElement(i, e.ID, e.label, e.x, e.y)
-                    : new SystemDiagramElement(id, e.type, e.x, e.y, e.velocity, e.modifiers))
+                let builtEl = bondGraph ? new BondGraphElement(i, e.ID, e.label, e.x, e.y)
+                    : new SystemDiagramElement(id, e.type, e.x, e.y, e.velocity, e.modifiers);
+                if (!bondGraph && e && typeof e === "object") {
+                    for (const k of Object.keys(e)) {
+                        if (!(k in builtEl)) {
+                            (builtEl as any)[k] = e[k];
+                        }
+                    }
+                }
+                elements.set(id, builtEl);
             }
             
             if (bondGraph) {
@@ -240,8 +253,29 @@ export namespace backendManager {
             let elements = Array.from(this.centerElements(JSON.parse(bg.elements), true).values()) as BondGraphElement[];
 
             // makes BondGraphDisplay
-            let bonds = JSON.parse(bg.bonds).map(b => {
-                return new BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, !b.hasDirection && id != 0, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
+            const rawBonds = JSON.parse(bg.bonds) as any[];
+            // On Simplified BG (id == 1), prefer directed ("dir") bond entries when paired with an undirected ("none") duplicate
+            const directedPairs = new Set<string>();
+            if (id === 1) {
+                for (const b of rawBonds) {
+                    if (b.hasDirection) {
+                        const lo = Math.min(b.sourceID, b.targetID);
+                        const hi = Math.max(b.sourceID, b.targetID);
+                        directedPairs.add(`${lo}:${hi}`);
+                    }
+                }
+            }
+            const filteredRawBonds = (id === 1)
+                ? rawBonds.filter(b => {
+                    if (b.hasDirection) return true;
+                    const lo = Math.min(b.sourceID, b.targetID);
+                    const hi = Math.max(b.sourceID, b.targetID);
+                    return !directedPairs.has(`${lo}:${hi}`);
+                })
+                : rawBonds;
+            let bonds = filteredRawBonds.map(b => {
+                const showDir = (id === 1) ? Boolean(b.hasDirection) : (id === 2);
+                return new BondGraphBond(b.ID, elements[b.sourceID], elements[b.targetID], b.causalStroke, b.causalStrokeDirection, showDir, b.effortLabel, b.flowLabel, 0, elements[b.sourceID].label, elements[b.targetID].label, b.sourceID, b.targetID, b.effortSubscript || "", b.flowSubscript || "");
             }) as BondGraphBond[];
             let bondGraph = new BondGraphDisplay(id, svg, new BondGraph(elements, bonds));
 
@@ -268,7 +302,7 @@ export namespace backendManager {
                 if (json.hasOwnProperty("id")) {
                     elements.push(new SystemDiagramElement(json.id, json.type, json.x, json.y, json.velocity, json.modifiers));
                 } else {
-                    bonds.push(new GraphBond(json.source, json.target, json.velocity));
+                    bonds.push(new GraphBond(json.source, json.target, json.velocity, json.leverOffset ?? null, json.leverArm ?? ""));
                 }
             }
             return [elements, bonds];
@@ -298,23 +332,59 @@ export namespace backendManager {
             return marker.replaceAll('"', "&quot;").replaceAll("#", encodeURIComponent("#")).replace("_selected", "");
         }
 
-        // converts an SVG to an HTML canvas to allow for image export
-        svgToCanvas(oldSVG: SVGSelection, svg: SVGElement, graph: BaseGraphDisplay) {
-            let scale = parseFloat(oldSVG.select("g").attr("transform").split(" ")[2].replace("scale(", "").replace(")", ""));
-            let bounds = (oldSVG.select("g").node() as HTMLElement).getBoundingClientRect();
-            let w = bounds.width / scale + this.imageBuffer * 2;
-            let h = bounds.height / scale + this.imageBuffer * 2;
-            svg.setAttribute("viewbox", "0 0 " + w + " " + h);
+        // Safely extracts zoom scale from an SVG <g> transform attribute
+        private extractScale(oldSVG: SVGSelection): number {
+            const tr = oldSVG.select("g").attr("transform") || "";
+            const m = tr.match(/scale\(\s*([-\d.eE]+)\s*\)/);
+            const parsed = m ? parseFloat(m[1]) : 1;
+            return isFinite(parsed) && parsed > 0 ? parsed : 1;
+        }
+
+        // Computes unscaled SVG content bounding box (temporarily showing hidden tab containers if needed)
+        private getUnscaledContentBBox(oldSVG: SVGSelection): { x: number; y: number; width: number; height: number } | null {
+            const gNode = oldSVG.select("g").node() as unknown as SVGGraphicsElement | null;
+            if (!gNode) return null;
+            const host = gNode.closest(".ant-tabs-tabpane") as HTMLElement | null;
+            const prevDisplay = host ? host.style.display : "";
+            if (host && getComputedStyle(host).display === "none") {
+                host.style.display = "block";
+            }
+            // Hide grid overlay so getBBox measures only actual diagram elements, bonds, and labels
+            const gridEl = oldSVG.select(".canvasGridBg").node() as SVGElement | null;
+            const prevGridDisplay = gridEl ? gridEl.style.display : "";
+            if (gridEl) gridEl.style.display = "none";
+
+            const bbox = gNode.getBBox();
+
+            if (gridEl) gridEl.style.display = prevGridDisplay;
+            if (host) host.style.display = prevDisplay;
+
+            if (!bbox || bbox.width <= 0 || bbox.height <= 0 || !isFinite(bbox.width) || !isFinite(bbox.height)) {
+                return null;
+            }
+            return { x: bbox.x, y: bbox.y, width: bbox.width, height: bbox.height };
+        }
+
+        // Serializes and rasterizes a prepared export SVG clone to PNG/JPEG/SVG
+        svgToCanvas(oldSVG: SVGSelection, svg: SVGElement, graph: BaseGraphDisplay, onReady?: (svgStr: string, w: number, h: number) => void) {
+            if (!graph || !graph.elements || graph.elements.length === 0) {
+                console.warn("Export skipped: canvas has no elements.");
+                return;
+            }
+            const bbox = this.getUnscaledContentBBox(oldSVG);
+            let w = bbox ? (bbox.width + this.imageBuffer * 2) : 200;
+            let h = bbox ? (bbox.height + this.imageBuffer * 2) : 200;
+            svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+            svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+            svg.setAttribute("viewBox", "0 0 " + w + " " + h);
             svg.setAttribute("width", w + "px");
             svg.setAttribute("height", h + "px");
-            w *= 5;
-            h *= 5;
+            let pxW = Math.round(w * 5);
+            let pxH = Math.round(h * 5);
 
             let markers = {};
 
             // For any bond graph with directed edges, replace marker strings with placeholders
-            // This is necessary because the marker-start and marker-end CSS properties mess up string serialization,
-            // so we put in placeholders then replace them after string serialization
             if (this.getTabNum() > 1) {
                 svg.id = "currentSVG";
                 document.body.appendChild(svg);
@@ -334,31 +404,40 @@ export namespace backendManager {
                 svg.id = "";
             }
 
-            // serialize the SVG
-            let img = new Image(w, h);
             let serializer = new XMLSerializer();
             let svgStr = serializer.serializeToString(svg);
             d3.select("#currentSVG").remove();
 
-            // replace the marker strings with their original values
             for (const i in markers) {
                 svgStr = svgStr.replaceAll(i, markers[i]);
             }
+            const cleanSvgStr = svgStr.replaceAll("%23", "#");
+            if (onReady) {
+                onReady(cleanSvgStr, pxW, pxH);
+            }
 
-            // encode SVG string into image
-            img.src = "data:image/svg+xml;utf8," + svgStr;
+            // Encode via ObjectURL so inline hex colors (#000000) and special symbols never break image loading
+            const svgBlob = new Blob([cleanSvgStr], { type: "image/svg+xml;charset=utf-8" });
+            const svgObjectUrl = URL.createObjectURL(svgBlob);
+            let img = new Image(pxW, pxH);
 
             var canvas = document.createElement("canvas");
-            document.body.appendChild(canvas);
-
-            // convert image to canvas and open file save popup on image load
-            canvas.width = w;
-            canvas.height = h;
-            img.onerror = () => alert("Error");
+            canvas.width = pxW;
+            canvas.height = pxH;
+            img.onerror = (err) => {
+                URL.revokeObjectURL(svgObjectUrl);
+                console.error("Image export SVG rasterization error", err);
+            };
             img.onload = () => {
-                canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+                URL.revokeObjectURL(svgObjectUrl);
+                const ctx = canvas.getContext("2d");
+                if (ctx) {
+                    ctx.fillStyle = "#FFFFFF";
+                    ctx.fillRect(0, 0, pxW, pxH);
+                    ctx.drawImage(img, 0, 0, pxW, pxH);
+                }
                 let filenames = ["systemDiagram.png", "unsimpBG.png", "simpBG.png", "causalBG.png"];
-                canvas.toBlob(blob => {
+                canvas.toBlob(pngBlob => {
                     let pickerOptions = {
                         suggestedName: filenames[this.getTabNum() - 1],
                         types: [
@@ -383,14 +462,14 @@ export namespace backendManager {
                         ],
                     };
 
-                    // save the image blob when the user gives it a name then update the graph
-                    this.saveAsBlob(blob, pickerOptions, new Blob([svgStr.replaceAll("%23", "#")]));
+                    this.saveAsBlob(pngBlob, pickerOptions, new Blob([cleanSvgStr], { type: "image/svg+xml;charset=utf-8" }), canvas);
                     graph.updateGraph();
-                });
+                }, "image/png");
             };
+            img.src = svgObjectUrl;
         }
 
-        // applies styles to the SVG before it is exported as an image
+        // applies styles to the cloned SVG before export without disturbing embedded element SVGs or lever badges
         applyInlineStyles(oldSVG: SVGSelection, svg: SVGSelection, graph: BaseGraphDisplay) {
             // adds the Symbola font to the SVG for the eight arrow symbols used for velocity (only 8 symbols of the font encoded here)
             svg.append("style").text(`
@@ -401,48 +480,79 @@ export namespace backendManager {
             `);
             svg.selectAll(".link")
                 .style("fill", "none")
-                .style("stroke", "black")
+                .style("stroke", this.getTabNum() === 1 ? "#333333" : "#000000")
                 .style("stroke-width", "4px");
-            svg.selectAll(".boglElem")
-                .style("fill-opacity", "0");
+            svg.style("font-family", "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif");
             svg.selectAll(".outline")
-                .style("stroke", "black");
-            svg.selectAll("text")
-                .style("fill", "black")
-                .style("font-size", "30px")
-                .style("font-family", "Arial")
+                .style("fill", "#ffffff")
                 .style("fill-opacity", "1")
-                .attr("dy", "0.25em");
+                .style("stroke", "#000000")
+                .style("stroke-width", "2px");
+            svg.selectAll(".leverDimLine")
+                .style("fill", "none")
+                .style("stroke-linecap", "round");
+            svg.selectAll(".leverDimArrow")
+                .style("stroke", "none");
+            svg.selectAll(".leverDimHalo")
+                .style("fill", "#ffffff")
+                .style("fill-opacity", "0.96");
+            svg.selectAll(".leverDimLabel")
+                .style("font-family", "\"Segoe UI\", \"SegoeUI\", system-ui, -apple-system, sans-serif")
+                .style("font-size", "12.5px")
+                .style("font-weight", "400")
+                .style("paint-order", "stroke")
+                .style("stroke", "#ffffff")
+                .style("stroke-width", "3px");
+            svg.selectAll(".leverWitnessLine")
+                .style("stroke", "#94a3b8")
+                .style("stroke-width", "1px")
+                .style("stroke-dasharray", "2,2");
+            svg.selectAll(".leverInnerConnector")
+                .style("stroke-width", "1.8px")
+                .style("stroke-dasharray", "3,3");
+            // Style velocity arrows to match live main.css rendering
             svg.selectAll(".velocityArrow")
-                .attr("style", "fill: black; font-size: 30px; font-family: Symbola !important; fill-opacity: 1;");
-            svg.selectAll(".velocity_5_edge")
-                .attr("dx", "0em")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_4_edge")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_6_edge, .velocity_7_edge, .velocity_6_element, .velocity_5_element")
-                .attr("dx", "-0.75em")
-                .attr("dy", "0.5em");
-            svg.selectAll(".velocity_7_element, .velocity_8_element, .velocity_1_edge, .velocity_8_edge")
-                .attr("dx", "-0.75em");
-            svg.selectAll(".velocity_1_element")
-                .attr("dx", "-0.25em");
-            svg.selectAll(".dragline")
+                .attr("style", "fill: black; font-size: 25px; font-family: Symbola !important; fill-opacity: 1;");
+            svg.selectAll(".topVelocity")
+                .style("dominant-baseline", "middle")
+                .style("text-anchor", "start");
+            svg.selectAll(".rightVelocity")
+                .style("alignment-baseline", "central")
+                .style("text-anchor", "start");
+            svg.selectAll(".bottomVelocity")
+                .style("dominant-baseline", "central")
+                .style("text-anchor", "end");
+            svg.selectAll(".leftVelocity")
+                .style("dominant-baseline", "middle")
+                .style("text-anchor", "end");
+            svg.selectAll(".rightVelocityMath")
+                .style("alignment-baseline", "mathematical")
+                .style("text-anchor", "start");
+            svg.selectAll(".bottomVelocityMath")
+                .style("dominant-baseline", "mathematical")
+                .style("text-anchor", "end");
+            svg.selectAll(".dragline, .canvasGridBg")
                 .style("display", "none");
             svg.style("background-color", "white");
-            svg.select("circle")
+            svg.select("circle.dragDot")
                 .style("display", "none");
             // Typography Normalization (SVG Export):
             // Inlines font styles so exported SVG images retain identical typographic hierarchy
             // outside the browser without depending on external stylesheets.
             svg.selectAll(".bondGraphElementText, .bondGraphText")
+                .style("fill", "#0f172a")
+                .style("fill-opacity", "1")
                 .style("font-size", "13px")
                 .style("font-family", "'Segoe UI', Arial, sans-serif !important")
                 .style("font-weight", "600");
             svg.selectAll(".bondGraphElementSubscript")
+                .style("fill", "#0f172a")
+                .style("fill-opacity", "1")
                 .style("font-size", "9.5px")
                 .style("baseline-shift", "sub");
             svg.selectAll(".bondGraphVariableText")
+                .style("fill", "#0f172a")
+                .style("fill-opacity", "1")
                 .style("font-size", "11px")
                 .style("font-family", "'Segoe UI', Arial, sans-serif !important")
                 .style("font-weight", "500");
@@ -453,19 +563,14 @@ export namespace backendManager {
             if (graph.bonds.length == 0) {
                 oldSVG.select("#bondGroup").remove();
             }
-            svg.selectAll("edgeHover").remove()
-            let bounds = (oldSVG.select("g").node() as HTMLElement).getBoundingClientRect();
-            let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
-
-            for (let e of graph.elements) {
-                if (e.x < minX) minX = e.x;
-                if (e.y < minY) minY = e.y;
-                if (e.x > maxX) maxX = e.x;
-                if (e.y > maxY) maxY = e.y;
+            svg.selectAll(".edgeHover").remove();
+            if (graph.elements.length > 0) {
+                const bbox = this.getUnscaledContentBBox(oldSVG);
+                if (bbox) {
+                    svg.select("g").attr("transform",
+                        "translate(" + (-bbox.x + this.imageBuffer) + ", " + (-bbox.y + this.imageBuffer) + ") scale(1)");
+                }
             }
-            let scale = parseFloat(oldSVG.select("g").attr("transform").split(" ")[2].replace("scale(", "").replace(")", ""));
-            svg.select("g").attr("transform", "translate(" + ((bounds.width / scale) / 2 + (maxX - minX) / 2 - maxX + this.imageBuffer) + ", "
-                + ((bounds.height / scale) / 2 + (maxY - minY) / 2 - maxY + this.imageBuffer) + ") scale(1)");
         }
 
         // gets the current tab numbers, starting with 1 as the system diagram tab
@@ -502,42 +607,61 @@ export namespace backendManager {
             return this.getGraphByIndex("1") as SystemDiagramDisplay;
         }
 
-        // converts all SVG images in the system diagram display into inline form
-        // as a note, this will break if additional image types besides SVGs are used for system diagram elements
-        async convertImages(query) {
-            const images = document.querySelectorAll(query);
+        // Inlines external element SVG images inside a cloned SVG node (never mutating the live canvas DOM)
+        async convertImages(root: Element | string) {
+            const images = typeof root === "string"
+                ? document.querySelectorAll(root)
+                : root.querySelectorAll("image.hoverImg");
 
             for (let i = 0; i < images.length; i++) {
-                let image = images.item(i);
-                await fetch(image.href.baseVal)
-                    .then(res => res.text())
-                    .then(data => {
-                        const parser = new DOMParser();
-                        const svg = parser.parseFromString(data, 'image/svg+xml').querySelector('svg');
+                let image = images.item(i) as SVGImageElement;
+                const href = image.getAttribute("href") || image.getAttribute("xlink:href") || image.href?.baseVal;
+                if (!href) continue;
+                try {
+                    const data = await fetch(href).then(res => res.text());
+                    const parser = new DOMParser();
+                    const parsedSvg = parser.parseFromString(data, 'image/svg+xml').querySelector('svg');
+                    if (!parsedSvg) continue;
 
-                        if (image.id) svg.id = image.id;
-                        // @ts-ignore
-                        if (image.className) svg.classList = image.classList;
-                        svg.setAttribute("height", "50px");
-                        svg.setAttribute("width", "50px");
-                        svg.setAttribute("x", "-25px");
-                        svg.setAttribute("y", "-25px");
+                    if (image.id) parsedSvg.id = image.id;
+                    const cls = image.getAttribute("class");
+                    if (cls) parsedSvg.setAttribute("class", cls);
+                    parsedSvg.setAttribute("data-inline-icon", "true");
+                    parsedSvg.setAttribute("height", image.getAttribute("height") || "50px");
+                    parsedSvg.setAttribute("width", image.getAttribute("width") || "50px");
+                    parsedSvg.setAttribute("x", image.getAttribute("x") || "-25px");
+                    parsedSvg.setAttribute("y", image.getAttribute("y") || "-25px");
 
-                        image.parentNode.replaceChild(svg, image);
-                    })
-                    .catch(error => console.error(error))
+                    image.parentNode?.replaceChild(parsedSvg, image);
+                } catch (error) {
+                    console.error("Failed to inline element SVG:", href, error);
+                }
             }
         }
 
-        // saves a blob to a file
-        async saveAsBlob(blob: any, pickerOptions: any, svgBlob: any) {
+        // saves a blob to a file (supporting PNG, SVG, JPEG, and .bogl)
+        async saveAsBlob(blob: any, pickerOptions: any, svgBlob: any, canvas?: HTMLCanvasElement) {
             if (window.showSaveFilePicker) {
-                const fileHandle = await window.showSaveFilePicker(pickerOptions);
-                window.filePath = fileHandle;
-                const writableFileStream = await fileHandle.createWritable();
-                // if the user chooses to save an image as an SVG, use the SVG blob
-                await writableFileStream.write(fileHandle.name.includes(".svg") || fileHandle.name.includes(".svgz") ? svgBlob : blob);
-                await writableFileStream.close();
+                try {
+                    const fileHandle = await window.showSaveFilePicker(pickerOptions);
+                    if (pickerOptions?.suggestedName?.endsWith(".bogl")) {
+                        window.filePath = fileHandle;
+                    }
+                    const lowerName = (fileHandle.name || "").toLowerCase();
+                    let outBlob = blob;
+                    if ((lowerName.endsWith(".svg") || lowerName.endsWith(".svgz")) && svgBlob) {
+                        outBlob = svgBlob;
+                    } else if ((lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) && canvas) {
+                        outBlob = await new Promise(resolve => canvas.toBlob(b => resolve(b ?? blob), "image/jpeg", 0.95));
+                    }
+                    const writableFileStream = await fileHandle.createWritable();
+                    await writableFileStream.write(outBlob);
+                    await writableFileStream.close();
+                } catch (err: any) {
+                    if (err?.name === "AbortError") return;
+                    // Fall back to standard browser download if File System Access API lacks user gesture or fails
+                    this.saveFileNoPicker(pickerOptions.suggestedName, blob);
+                }
             } else {
                 this.saveFileNoPicker(pickerOptions.suggestedName, blob);
             }
@@ -564,11 +688,21 @@ export namespace backendManager {
             let parsedJson = JSON.parse(jsonString);
             let elements = this.centerElements(parsedJson.elements, false);
 
-            for (let edge of parsedJson.edges) {
-                let bond = new GraphBond(elements.get(edge.source), elements.get(edge.target));
-                bond.velocity = edge.velocity ?? 0;
+            for (let edge of (parsedJson.edges ?? [])) {
+                let off = (edge.leverOffset !== undefined && edge.leverOffset !== null) ? edge.leverOffset : null;
+                let bond = new GraphBond(elements.get(edge.source), elements.get(edge.target), edge.velocity ?? 0, off, edge.leverArm ?? "");
+                if (edge && typeof edge === "object") {
+                    for (const k of Object.keys(edge)) {
+                        if (k !== "source" && k !== "target" && k !== "velocity" && k !== "leverOffset" && k !== "leverArm" && !(k in bond)) {
+                            (bond as any)[k] = edge[k];
+                        }
+                    }
+                }
                 edges.push(bond);
             }
+
+            window.filePath = null;
+            this.clearBondGraphs();
 
             window.systemDiagram = new SystemDiagramDisplay(window.systemDiagramSVG, new SystemDiagram([], []));
 
@@ -583,13 +717,60 @@ export namespace backendManager {
             let bounds = (systemDiagram.svg.select("g").node() as HTMLElement).getBoundingClientRect();
             systemDiagram.initWidth = bounds.width;
             systemDiagram.initHeight = bounds.height;
+
+            let loadedFrame = parsedJson.frame ?? { xPositiveRight: true, yPositiveUp: true, rotPositiveCCW: true };
+            currentReferenceFrame = {
+                xPositiveRight: (loadedFrame.xPositiveRight ?? loadedFrame.XPositiveRight) !== false,
+                yPositiveUp: (loadedFrame.yPositiveUp ?? loadedFrame.YPositiveUp) !== false,
+                rotPositiveCCW: (loadedFrame.rotPositiveCCW ?? loadedFrame.RotPositiveCCW) !== false
+            };
+            DotNet.invokeMethodAsync(
+                "BoGLWeb",
+                "SetReferenceFrameFromJS",
+                currentReferenceFrame.xPositiveRight,
+                currentReferenceFrame.yPositiveUp,
+                currentReferenceFrame.rotPositiveCCW);
+        }
+
+        // updates a selected Lever bond's visual offset and/or distance modulus
+        public updateSelectedLeverBond(offsetPx: number | null, armText: string | null) {
+            let sysDiag = window.systemDiagram;
+            if (!sysDiag || sysDiag.selectedBonds.length !== 1) return;
+            sysDiag.applyLeverPortUpdate(sysDiag.selectedBonds[0], offsetPx, armText);
+        }
+
+        // selects a specific Lever bond by endpoint element IDs
+        public selectLeverBond(sourceId: number, targetId: number) {
+            let sysDiag = window.systemDiagram;
+            if (!sysDiag) return;
+            let bond = sysDiag.bonds.find(b => b.source.id === sourceId && b.target.id === targetId);
+            if (!bond) return;
+            sysDiag.setSelection([], [bond]);
+            sysDiag.updateGraph();
+            sysDiag.updateMenus();
+        }
+
+        // updates the sign-convention reference frame stored on the canvas
+        public setReferenceFrame(xPositiveRight: boolean, yPositiveUp: boolean, rotPositiveCCW: boolean) {
+            currentReferenceFrame = { xPositiveRight, yPositiveUp, rotPositiveCCW };
+        }
+
+        // toggles optional 24px canvas grid & snapping across all active canvases
+        public setSnapToGrid(enabled: boolean) {
+            BaseGraphDisplay.snapToGrid = enabled;
+            for (const graph of [window.systemDiagram, window.unsimpBG, window.simpBG, window.causalBG]) {
+                if (graph) {
+                    graph.updateGridTransform();
+                }
+            }
         }
 
         // get the current system diagram as a JSON string
         public getSystemDiagram() {
             return JSON.stringify({
                 elements: window.systemDiagram.elements,
-                bonds: window.systemDiagram.bonds
+                bonds: window.systemDiagram.bonds,
+                frame: currentReferenceFrame
             });
         }
 
@@ -653,42 +834,82 @@ export namespace backendManager {
                 ],
             };
 
-            if (window.filePath == null) {
-                if (window.showSaveFilePicker) {
+            if (window.filePath != null && window.filePath.createWritable) {
+                const writableFileStream = await window.filePath.createWritable();
+                await writableFileStream.write(blob);
+                await writableFileStream.close();
+            } else if (window.showSaveFilePicker) {
+                try {
                     window.filePath = await window.showSaveFilePicker(pickerOptions);
                     const writableFileStream = await window.filePath.createWritable();
                     await writableFileStream.write(blob);
                     await writableFileStream.close();
-                } else {
-                    this.saveFileNoPicker("systemDiagram.bogl", blob);
+                } catch (err: any) {
+                    if (err?.name === "AbortError") return;
+                    // Fall back to standard browser download if File System Access API lacks user gesture or fails
+                    this.saveFileNoPicker(pickerOptions.suggestedName, blob);
                 }
+            } else {
+                this.saveFileNoPicker(fileName || "systemDiagram.bogl", blob);
             }
         }
 
-        // exports the current tab as an image, copying the SVG before turning it into an image object
+        // builds an inline-styled SVG export string for a given tab without mutating the live DOM
+        public async buildExportSvgString(tabIndex?: string): Promise<string> {
+            const idx = tabIndex ?? window.tabNum;
+            const prevTab = window.tabNum;
+            window.tabNum = idx;
+            let graph = this.getGraphByIndex(idx);
+            if (!graph || !graph.elements || graph.elements.length === 0) {
+                window.tabNum = prevTab;
+                return "";
+            }
+            let svg = graph.svg;
+            let copy = svg.node().cloneNode(true) as SVGElement;
+            if (idx == "1") {
+                await this.convertImages(copy);
+            }
+            this.applyInlineStyles(svg, d3.select(copy), graph);
+            let exported = "";
+            await new Promise<void>(resolve => {
+                this.svgToCanvas(svg, copy, graph, (svgStr) => {
+                    exported = svgStr;
+                    resolve();
+                });
+            });
+            window.tabNum = prevTab;
+            return exported;
+        }
+
+        // exports the current tab as an image, cloning first so live canvas <image> icons are never replaced
         public async exportAsImage() {
             let graph = this.getGraphByIndex(window.tabNum);
-            let svg = graph.svg;
-            if (this.getTabNum() == 1) {
-                await this.convertImages("image.hoverImg");
+            if (!graph || !graph.elements || graph.elements.length === 0) {
+                return;
             }
-            let copy = svg.node().cloneNode(true);
+            let svg = graph.svg;
+            let copy = svg.node().cloneNode(true) as SVGElement;
+            if (this.getTabNum() == 1) {
+                await this.convertImages(copy);
+            }
             this.applyInlineStyles(svg, d3.select(copy), graph);
-            this.svgToCanvas(svg, copy as SVGElement, graph);
+            this.svgToCanvas(svg, copy, graph);
         }
 
-        // TODO: rename function to be more accurate
-        // stringifies the current system diagram and rounds its element x and y positions
+        // serializes the current system diagram (preserving all element/bond fields and reference frame) for URL sharing
         public generateURL() {
             return JSON.stringify({
-                elements: window.systemDiagram.elements.map(e => {
-                    e.x = Math.round(e.x * 10) / 10;
-                    e.y = Math.round(e.y * 10) / 10;
-                    return e;
-                }),
-                bonds: window.systemDiagram.bonds
+                elements: window.systemDiagram.elements.map(e => ({
+                    ...e,
+                    x: Math.round(e.x * 10) / 10,
+                    y: Math.round(e.y * 10) / 10
+                })),
+                bonds: window.systemDiagram.bonds,
+                frame: currentReferenceFrame
             }, function (key, val) {
-                return val.toFixed ? Number(val.toFixed(3)) : val;
+                return (val !== null && val !== undefined && typeof val === "number" && val.toFixed)
+                    ? Number(val.toFixed(3))
+                    : val;
             });
         }
 
@@ -918,16 +1139,43 @@ export namespace backendManager {
             this.getSystemDiagramDisplay().deleteSelection(needsConfirmation);
         }
 
-        // selects all elements/edges in the canvas and deletes them without confirmation
+        // returns true if the system diagram has elements/bonds or any bond graph has been generated
+        public hasExistingWork(): boolean {
+            const hasElements = (window.systemDiagram?.elements?.length ?? 0) > 0;
+            const hasBonds = (window.systemDiagram?.bonds?.length ?? 0) > 0;
+            const hasBondGraphs =
+                (window.unsimpBG?.elements?.length ?? 0) > 0 ||
+                (window.simpBG?.elements?.length ?? 0) > 0 ||
+                (window.causalBG?.elements?.length ?? 0) > 0;
+            return hasElements || hasBonds || hasBondGraphs;
+        }
+
+        // clears all generated bond graph SVG contents and references
+        public clearBondGraphs() {
+            window.unsimpBGSVG?.selectAll("*").remove();
+            window.simpBGSVG?.selectAll("*").remove();
+            window.causalBGSVG?.selectAll("*").remove();
+            window.unsimpBG = null;
+            window.simpBG = null;
+            window.causalBG = null;
+            window.tabNum = "1";
+        }
+
+        // selects all elements/edges in the canvas and deletes them without confirmation, and clears all bond graphs
         public clear() {
-            this.getSystemDiagramDisplay().selectAll();
-            this.getSystemDiagramDisplay().deleteSelection(false);
+            window.filePath = null;
+            const sysDiag = this.getSystemDiagramDisplay();
+            if (sysDiag && (sysDiag.elements.length > 0 || sysDiag.bonds.length > 0)) {
+                sysDiag.selectAll();
+                sysDiag.deleteSelection(false);
+            }
+            this.clearBondGraphs();
         }
 
         // set a modifier to a value for a given element without doing any undo/redo
         setModifierNoUR(el: SystemDiagramElement, i: number, value: boolean) {
             if (value) { // adding modifier
-                if (ElementNamespace.elementTypes[el.type].allowedModifiers.includes(i) && !el.modifiers.includes(i)) {
+                if (ElementNamespace.getElementType(el.type)?.allowedModifiers.includes(i) && !el.modifiers.includes(i)) {
                     el.modifiers.push(i);
                 }
             } else { // removing modifiers
@@ -953,17 +1201,21 @@ export namespace backendManager {
             window.systemDiagram.updateModifierMenu();
         }
 
-        // set the velocity of all edges/elements to a given velocity ID
-        public setVelocity(velocity: number) {
-            let prevVelVals = window.systemDiagram.getSelection().map(e => e.velocity);
-            for (const e of window.systemDiagram.getSelection()) {
-                // set the velocity if the object is an edge or it is an element that is allowed to have velocity
-                if (e instanceof GraphBond || ElementNamespace.elementTypes[e.type].velocityAllowed) {
-                    e.velocity = velocity;
-                }
+        // set the velocity of all changeable elements in selection to a given velocity ID
+        public async setVelocity(velocity: number) {
+            const changeable = window.systemDiagram.selectedElements.filter(e =>
+                ElementNamespace.getElementType(e.type)?.velocityAllowed);
+            if (changeable.length === 0) {
+                window.systemDiagram.updateVelocityMenu();
+                return;
+            }
+            const prevVelVals = changeable.map(e => e.velocity);
+            for (const e of changeable) {
+                e.velocity = velocity;
             }
             window.systemDiagram.updateGraph();
-            DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(window.systemDiagram.getSelection()), velocity, prevVelVals);
+            window.systemDiagram.updateVelocityMenu();
+            await DotNet.invokeMethodAsync("BoGLWeb", "URChangeSelectionVelocity", ...window.systemDiagram.listToIDObjects(changeable), velocity, prevVelVals);
         }
 
         // set the zoom of the graph to i (0 to 100), used by the zoom slider
@@ -1008,9 +1260,7 @@ export namespace backendManager {
                 let html = katex.renderToString(eqStrings[i], {
                     throwOnError: false
                 });
-                const parser = new DOMParser();
-                parent.innerHTML = "";
-                parent.appendChild(parser.parseFromString(html, "application/xml").children[0].children[0]);
+                parent.innerHTML = html;
             }
         }
 
@@ -1032,8 +1282,11 @@ export namespace backendManager {
                     this.hideMenu("helpMenu");
                     this.hideMenu("exampleMenu");
                     this.hideMenu("mechTransMenu");
+                    this.hideMenu("velDirMenu");
                     this.hideMenu("mechRotMenu");
+                    this.hideMenu("leverMenu");
                     this.hideMenu("elecMenu");
+                    this.hideMenu("hydraulicsMenu");
             }
         }
     }

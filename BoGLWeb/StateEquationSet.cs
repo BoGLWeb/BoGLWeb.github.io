@@ -194,14 +194,21 @@ namespace BoGLWeb {
                     return bond.isSource(el) ? bond.getSink() : bond.getSource();
                 }
 
+                /// <summary>
+                /// Formats a variable symbol and subscript into valid single-subscript LaTeX
+                /// (avoiding KaTeX double-subscript errors on hydraulic pressure momentum P_{p,id}).
+                /// </summary>
                 private string FormatSubscript(string baseSymbol, string subscript) {
+                    if (baseSymbol == "Pp") {
+                        return $"P_{{p,{subscript}}}";
+                    }
                     string baseLatex = Expression.FormatLatexIdentifier(baseSymbol);
                     return $"{baseLatex}_{{{subscript}}}";
                 }
 
                 private string GetParamKey(BondGraph.Element el) {
                     string sym = BondGraph.BondGraphWrapper.GetElementParamSymbol(el);
-                    return sym + el.GetID();
+                    return el.useExactParamSymbol ? sym : sym + el.GetID();
                 }
 
                 private void ClassifyStatesAndSources() {
@@ -263,6 +270,9 @@ namespace BoGLWeb {
                             flowLatex = varKeyToLatex.TryGetValue(qKey, out string? qLatex)
                                 ? qLatex + "'"
                                 : FormatSubscript(wrapper.GetStateVarPrefix(onePort), onePort.GetID().ToString()) + "'";
+                        } else if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'F' && BondGraph.BondGraphWrapper.IsNegativeSource(onePort)) {
+                            string sfPre = BondGraph.BondGraphWrapper.GetElementParamSymbol(onePort);
+                            flowLatex = "-" + FormatSubscript(sfPre, onePort.GetID().ToString());
                         } else if (j1 != null) {
                             string flwPre = BondGraph.BondGraphWrapper.GetFlowPrefix(wrapper.GetElementDomain(j1));
                             flowLatex = FormatSubscript(flwPre, j1.GetID().ToString());
@@ -275,7 +285,7 @@ namespace BoGLWeb {
                             flowLatex = FormatSubscript(flwPre, twoPort.GetID().ToString());
                         } else {
                             string flwPre = BondGraph.BondGraphWrapper.GetFlowPrefix(wrapper.GetElementDomain(src));
-                            flowLatex = FormatSubscript(flwPre, $"{src.GetID()},{dst.GetID()}");
+                            flowLatex = FormatSubscript(flwPre, BondGraph.BondGraphWrapper.GetInterJunctionSubscript(bond, src, dst, forEffort: false));
                         }
 
                         // Effort label matching BondGraph.AssignBondLabels
@@ -285,6 +295,9 @@ namespace BoGLWeb {
                             effLatex = varKeyToLatex.TryGetValue(pKey, out string? pLatex)
                                 ? pLatex + "'"
                                 : FormatSubscript(wrapper.GetStateVarPrefix(onePort), onePort.GetID().ToString()) + "'";
+                        } else if (onePort != null && char.ToUpper(onePort.GetTypeChar()) == 'E' && BondGraph.BondGraphWrapper.IsNegativeSource(onePort)) {
+                            string sePre = BondGraph.BondGraphWrapper.GetElementParamSymbol(onePort);
+                            effLatex = "-" + FormatSubscript(sePre, onePort.GetID().ToString());
                         } else if (j0 != null) {
                             string effPre = BondGraph.BondGraphWrapper.GetEffortPrefix(wrapper.GetElementDomain(j0));
                             effLatex = FormatSubscript(effPre, j0.GetID().ToString());
@@ -307,7 +320,7 @@ namespace BoGLWeb {
                             effLatex = FormatSubscript(effPre, sub);
                         } else {
                             string effPre = BondGraph.BondGraphWrapper.GetEffortPrefix(wrapper.GetElementDomain(src));
-                            effLatex = FormatSubscript(effPre, $"{src.GetID()},{dst.GetID()}");
+                            effLatex = FormatSubscript(effPre, BondGraph.BondGraphWrapper.GetInterJunctionSubscript(bond, src, dst, forEffort: true));
                         }
 
                         bondLabels[bond] = new(effLatex, flowLatex);
@@ -566,11 +579,20 @@ namespace BoGLWeb {
                         if (drivingBond != null) {
                             string sym = GetBondVarLatex(drivingBond, wantEffort);
                             LinearForm form = EvaluateBranchWithTrace(drivingBond, other, wantEffort, traceLines, visiting, visitingR, out string inline);
+                            bool negateOutput = IsReversedSourceDrivingBond(drivingBond, other) ^ !IsPowerIntoElement(st.Bond, st.Element);
+                            if (negateOutput) {
+                                form = form.Negate();
+                                sym = "-" + sym;
+                                inline = "-" + WrapTermForSubstitution(inline, true);
+                            }
                             return (form, sym, inline);
                         }
                     }
 
                     string directSym = GetBondVarLatex(st.Bond, wantEffort);
+                    if (otherType is 'E' or 'F' && IsPowerIntoElement(st.Bond, other)) {
+                        directSym = "-" + directSym;
+                    }
                     LinearForm directForm = EvaluateBondOutput(st.Bond, st.Element, wantEffort, traceLines, visiting, visitingR, emitTrace: true, out string directInline);
                     return (directForm, directSym, directInline);
                 }
@@ -584,6 +606,16 @@ namespace BoGLWeb {
                     HashSet<int> visitingR,
                     out string inlineLatex) {
                     return EvaluateBondOutput(bond, requester, wantEffort, traceLines, visiting, visitingR, emitTrace: true, out inlineLatex);
+                }
+
+                /// <summary>
+                /// Returns true when a driving Se/Sf bond at a junction carries a negated source input
+                /// (i.e., power half-arrow points into the Source leaf rather than into the system).
+                /// </summary>
+                private static bool IsReversedSourceDrivingBond(BondGraph.Bond drivingBond, BondGraph.Element junction) {
+                    BondGraph.Element sourceEl = GetOtherElement(drivingBond, junction);
+                    char sourceType = char.ToUpper(sourceEl.GetTypeChar());
+                    return (sourceType == 'E' || sourceType == 'F') && IsPowerIntoElement(drivingBond, sourceEl);
                 }
 
                 private BondGraph.Bond? FindDrivingBond(BondGraph.Element junction, BondGraph.Bond excludeBond, bool wantEffort) {
@@ -656,6 +688,13 @@ namespace BoGLWeb {
                                     throw new InvalidOperationException($"Incomplete causality at junction {pId}.");
                                 }
                                 LinearForm res = EvaluateBondOutput(driving, provider, wantEffort, traceLines, visiting, visitingR, emitTrace, out inlineLatex);
+                                if (IsReversedSourceDrivingBond(driving, provider)) {
+                                    res = res.Negate();
+                                    inlineLatex = "-" + WrapTermForSubstitution(inlineLatex, true);
+                                    if (emitTrace) {
+                                        traceLines.Add($"\\Rightarrow {thisVarLatex} = {inlineLatex}");
+                                    }
+                                }
                                 return res;
                             }
                         } finally {
@@ -679,36 +718,52 @@ namespace BoGLWeb {
                             bool isBondIn = ReferenceEquals(bond, inBond);
                             bool samePowerDir = IsPowerIntoElement(bond, provider) == IsPowerIntoElement(otherBond, provider);
 
+                            string unsignedSym = BondGraph.BondGraphWrapper.GetElementParamSymbol(provider);
+                            bool isNegArm = provider.label?.Contains(":-", StringComparison.Ordinal) ?? false;
+                            bool netNeg = samePowerDir ^ isNegArm;
+
+                            SymbolicRational constMod = SymbolicRational.Zero;
+                            bool isConstMod = provider.useExactParamSymbol && SymbolicRational.TryParseConstant(unsignedSym, out constMod);
                             string mName = GetParamKey(provider);
-                            SymbolicRational m = SymbolicRational.FromVar(mName);
-                            string mLatex = Expression.FormatLatexIdentifier(mName);
+                            SymbolicRational m = isConstMod ? constMod : SymbolicRational.FromVar(mName);
                             bool multiply = (wantEffort && isBondIn) || (!wantEffort && !isBondIn);
 
-                            // For a rack-and-pinion TF:R connecting translational ("F") and rotational ("τ") domains,
-                            // radius R satisfies v_trans = R * ω_rot and τ_rot = R * F_trans (i.e. effective modulus is 1/R when in=trans, out=rot).
-                            string inDomain = wrapper.GetElementDomain(GetOtherElement(inBond, provider));
-                            string outDomain = wrapper.GetElementDomain(GetOtherElement(ReferenceEquals(tpBonds[0], inBond) ? tpBonds[1] : tpBonds[0], provider));
-                            if (inDomain == "F" && outDomain == "τ") {
+                            // For a rack-and-pinion / lever TF connecting translational ("F") and rotational ("τ") domains,
+                            // radius/arm d satisfies v_trans = d * ω_rot and τ_rot = d * F_trans (so factor flips when in=F, out=τ).
+                            BondGraph.Element inOther = GetOtherElement(inBond, provider);
+                            BondGraph.Element outOther = GetOtherElement(ReferenceEquals(tpBonds[0], inBond) ? tpBonds[1] : tpBonds[0], provider);
+                            string inDomain = (provider.useExactParamSymbol && inOther.useExactParamSymbol) ? "τ" : wrapper.GetElementDomain(inOther);
+                            string outDomain = (provider.useExactParamSymbol && outOther.useExactParamSymbol) ? "τ" : wrapper.GetElementDomain(outOther);
+                            if ((inDomain == "F" && outDomain == "τ") || (inDomain == "P" && outDomain == "F")) {
                                 multiply = !multiply;
                             }
 
                             string otherVarLatex = GetBondVarLatex(otherBond, wantEffort);
-                            string factorLatex = multiply ? mLatex : $"\\frac{{1}}{{{mLatex}}}";
-                            string signStr = samePowerDir ? "-" : "";
+                            string factorLatex;
+                            if (isConstMod) {
+                                SymbolicRational effConst = multiply ? constMod : SymbolicRational.One.Divide(constMod);
+                                factorLatex = effConst.IsOne ? "" : effConst.ToLatex();
+                            } else {
+                                string mLatex = Expression.FormatLatexIdentifier(mName);
+                                factorLatex = multiply ? mLatex : $"\\frac{{1}}{{{mLatex}}}";
+                            }
+                            string signStr = netNeg ? "-" : "";
 
                             if (emitTrace) {
-                                traceLines.Add($"{thisVarLatex} = {signStr}{factorLatex} {otherVarLatex}");
+                                string rhs = string.IsNullOrEmpty(factorLatex) ? otherVarLatex : $"{factorLatex} {otherVarLatex}";
+                                traceLines.Add($"{thisVarLatex} = {signStr}{rhs}");
                             }
 
                             LinearForm inner = EvaluateBondOutput(otherBond, provider, wantEffort, traceLines, visiting, visitingR, emitTrace, out string innerInline);
                             LinearForm scaled = multiply ? inner.Scale(m) : inner.DivideBy(m);
-                            if (samePowerDir) {
+                            if (netNeg) {
                                 scaled = scaled.Negate();
                             }
 
                             bool needsParens = inner.Terms.Count > 1 || innerInline.Contains(" + ") || innerInline.Contains(" - ");
                             string wrappedInner = needsParens ? $"\\left({innerInline}\\right)" : innerInline;
-                            inlineLatex = $"{signStr}{factorLatex} {wrappedInner}";
+                            string rhsInline = string.IsNullOrEmpty(factorLatex) ? wrappedInner : $"{factorLatex} {wrappedInner}";
+                            inlineLatex = $"{signStr}{rhsInline}";
 
                             if (emitTrace && !inner.IsZero && needsParens) {
                                 traceLines.Add($"\\Rightarrow {thisVarLatex} = {inlineLatex}");
@@ -855,6 +910,7 @@ namespace BoGLWeb {
                         if (!visitingR.Add(pId)) {
                             string placeholder = "__R" + pId;
                             rLoopPlaceholders[pId] = placeholder;
+                            varKeyToLatex[placeholder] = thisVarLatex;
                             inlineLatex = thisVarLatex;
                             return LinearForm.FromVar(placeholder);
                         }
@@ -893,21 +949,33 @@ namespace BoGLWeb {
                         if (!wantEffort) {
                             throw new InvalidOperationException($"Causal mismatch: effort source {pId} cannot output flow.");
                         }
-                        string seKey = "Se" + pId;
-                        inlineLatex = FormatDynamicVarKey(seKey);
-                        return LinearForm.FromVar(seKey);
+                        return EvaluateSourceLeaf(bond, requester, provider, "Se" + pId, out inlineLatex);
                     }
 
                     if (type == 'F') {
                         if (wantEffort) {
                             throw new InvalidOperationException($"Causal mismatch: flow source {pId} cannot output effort.");
                         }
-                        string sfKey = "Sf" + pId;
-                        inlineLatex = FormatDynamicVarKey(sfKey);
-                        return LinearForm.FromVar(sfKey);
+                        return EvaluateSourceLeaf(bond, requester, provider, "Sf" + pId, out inlineLatex);
                     }
 
                     throw new InvalidOperationException($"Unsupported element type '{provider.label}' in equation generation.");
+                }
+
+                private LinearForm EvaluateSourceLeaf(
+                    BondGraph.Bond bond,
+                    BondGraph.Element requester,
+                    BondGraph.Element provider,
+                    string sourceKey,
+                    out string inlineLatex) {
+                    // Opposing Sources stay pointed Source -> System and carry "Se:-F" / "Sf:-v" labels.
+                    // Direct 1-port-to-Source bonds also flip sign if power enters the Source leaf manually.
+                    bool reverseDirectSource = char.ToUpper(requester.GetTypeChar()) is not ('0' or '1' or 'T' or 'G')
+                        && IsPowerIntoElement(bond, provider);
+                    bool negateSource = BondGraph.BondGraphWrapper.IsNegativeSource(provider) ^ reverseDirectSource;
+                    string baseLatex = FormatDynamicVarKey(sourceKey);
+                    inlineLatex = negateSource ? "-" + baseLatex : baseLatex;
+                    return negateSource ? LinearForm.FromVar(sourceKey).Negate() : LinearForm.FromVar(sourceKey);
                 }
 
                 private static string WrapTermForSubstitution(string exprLatex, bool precededByMinus) {
@@ -918,12 +986,18 @@ namespace BoGLWeb {
                 }
 
                 private static void AppendSignedTerm(StringBuilder sb, string termLatex, bool neg, bool first) {
+                    bool effectiveNeg = neg;
+                    string cleanTerm = termLatex;
+                    if (cleanTerm.StartsWith("-", StringComparison.Ordinal)) {
+                        effectiveNeg = !effectiveNeg;
+                        cleanTerm = cleanTerm[1..];
+                    }
                     if (first) {
-                        if (neg) sb.Append('-');
-                        sb.Append(termLatex);
+                        if (effectiveNeg) sb.Append('-');
+                        sb.Append(cleanTerm);
                     } else {
-                        sb.Append(neg ? " - " : " + ");
-                        sb.Append(termLatex);
+                        sb.Append(effectiveNeg ? " - " : " + ");
+                        sb.Append(cleanTerm);
                     }
                 }
             }
